@@ -33,6 +33,7 @@
   mask-image: linear-gradient(to right, transparent 7%, #0004 38%, #000 78%);
 }
 body[data-motion="reduced"] .overview-terrain-canvas {
+  transition: none !important;
   transform: none !important;
   clip-path: none !important;
   opacity: 1 !important;
