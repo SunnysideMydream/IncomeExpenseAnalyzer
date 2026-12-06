@@ -3192,6 +3192,9 @@ async function screenshot(page, name) {
           await welcome.waitFor({ state: "detached" });
           await p.emulateMedia({ reducedMotion: "reduce" });
           await p.locator("html.lenis").waitFor({ state: "detached" });
+          await p.waitForFunction(
+            () => document.body.dataset.motion === "reduced",
+          );
           assert.equal(
             await p
               .locator(".overview-terrain-canvas")
