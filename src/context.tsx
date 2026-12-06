@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { useSystemReducedMotion } from "./lib/motion";
+import { scrollWorkspaceTo } from "./lib/scroll";
 import { Finance } from "./lib/finance";
 import { createLedgerStore, KEYS, selectLedger } from "./lib/model";
 import { viewFromHash } from "./lib/routes";
@@ -69,13 +70,25 @@ export const useApp = () => {
 };
 export function AppProvider({
   workbook,
+  storagePrefix = "",
   children,
 }: {
   workbook: Workbook;
+  storagePrefix?: string;
   children: ReactNode;
 }) {
   const [store] = useState(() =>
-    createLedgerStore(window.localStorage, workbook),
+    createLedgerStore(
+      {
+        getItem: (key) => window.localStorage.getItem(storagePrefix + key),
+        setItem: (key, value) =>
+          window.localStorage.setItem(storagePrefix + key, value),
+        removeItem: (key) =>
+          window.localStorage.removeItem(storagePrefix + key),
+      },
+      workbook,
+      storagePrefix ? "fresh" : "workbook",
+    ),
   );
   const state = useSyncExternalStore(
     store.subscribe,
@@ -108,11 +121,11 @@ export function AppProvider({
     setView(next);
     setPage(0);
     setWalletJump(null);
-    window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
   const navigate = useCallback(
     (next: View) => {
       const hash = `#/${next}`;
+      if (viewFromHash(window.location.hash) === next) scrollWorkspaceTo(0);
       if (
         window.location.hash !== hash &&
         (next !== "overview" || window.location.hash)
@@ -189,13 +202,13 @@ export function AppProvider({
     const listener = (event: StorageEvent) => {
       if (
         event.key === null ||
-        Object.values(KEYS).includes(event.key as never)
+        Object.values(KEYS).some((key) => event.key === storagePrefix + key)
       )
         store.reload();
     };
     window.addEventListener("storage", listener);
     return () => window.removeEventListener("storage", listener);
-  }, [store]);
+  }, [store, storagePrefix]);
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {

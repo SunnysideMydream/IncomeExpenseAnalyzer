@@ -1,5 +1,7 @@
 import {
   Fragment,
+  lazy,
+  Suspense,
   useRef,
   useState,
   type FormEvent,
@@ -11,8 +13,14 @@ import {
   ArrowRight,
   Bell,
   CreditCard,
+  FileText,
+  Flag,
+  Gift,
+  Power,
   Repeat2,
   ShieldCheck,
+  Trash2,
+  Users,
   Wallet,
   X,
 } from "lucide-react";
@@ -31,6 +39,7 @@ import {
   TERMS,
 } from "../lib/finance";
 import type {
+  BankAccount,
   Card,
   BillingCadence,
   CategoryMeta,
@@ -46,38 +55,52 @@ import {
   addDays,
   CADENCES,
   dateText,
+  DEFAULT_REMINDER_DAYS,
+  MAX_REMINDER_DAYS,
   monthlyEquivalent,
+  subscriptionCharge,
 } from "../lib/recurring";
 import { saveBackup } from "../lib/files";
+import { playSaveSound } from "../lib/sound";
 import { ColorPicker } from "./ColorPicker";
 import { Select } from "./ui/select";
 import { ContextMenu } from "./ui/menus";
-import { CardPreview } from "./shadcnspace/WalletCard";
-import { CalendarDetails } from "./CalendarDetails";
+import { CardDesignPicker } from "./CardDesignPicker";
 import { PlanAppearance, type PlanAppearanceState } from "./PlanAppearance";
 import { PlanIcon, RecordIcon } from "./RecordIcon";
 import { SiteIconField, useSiteIcon } from "./SiteIconField";
 import { DatePicker } from "./ui/date-picker";
 import { NumberField } from "./ui/number-field";
 import { CommandPalette } from "./CommandPalette";
+import { ChargeDate } from "./common";
+import { AccountBook } from "./AccountBook";
+import { findCardArtwork } from "../lib/card-artwork";
+import { knownIssuer, STATEMENT_BANKS } from "../lib/statement-source";
 import {
   CARD_NETWORKS,
+  CARD_FINISHES,
   glyphForPlan,
+  isCardArtwork,
+  isCardFinish,
   isCardNetwork,
   isCoverFrame,
-  isPlanCover,
+  isCoverPhoto,
 } from "../lib/appearance";
+const MonthlyRecap = lazy(() => import("./MonthlyRecap"));
+const StatementImport = lazy(() => import("./StatementImport"));
+
 const labels: Record<DialogState["kind"], [string, string]> = {
   transaction: [
     "Add transaction",
     "Record spending or income. Your summaries update immediately.",
   ],
   day: ["Day details", "Every recorded transaction for this date."],
-  calendarDay: [
-    "Day details",
-    "Recorded totals, card activity, and subscription renewals.",
+  statementImport: [
+    "Import statement",
+    "Review money in and out before adding transactions to your ledger.",
   ],
   card: ["Add card", "Choose credit or cash, and make it yours."],
+  account: ["Add bank account", "Name your account and pick a two-color cover."],
   plan: [
     "Add installment plan",
     "Calculate a purchase and track its payment progress.",
@@ -99,7 +122,6 @@ const labels: Record<DialogState["kind"], [string, string]> = {
     "Monthly spending budget",
     "Give your recorded spending a comfortable limit.",
   ],
-  settings: ["Data & settings", "Manage this browser’s personal ledger."],
   clear: [
     "Clear all data & start fresh",
     "Start a personal ledger from today.",
@@ -113,16 +135,19 @@ const labels: Record<DialogState["kind"], [string, string]> = {
     "Find a record, open a page, or start an entry.",
   ],
   reminders: ["Your reminders", "Useful nudges from your own ledger."],
+  recap: [
+    "Monthly recap",
+    "Preview an image of the selected month's recorded totals.",
+  ],
 };
 export function Dialogs() {
   const { dialog, close, calm } = useApp();
   const returnFocus = useRef<HTMLElement | null>(null);
   const Presence = calm ? Fragment : AnimatePresence;
-  const drawer = dialog?.kind === "calendarDay";
   const search = dialog?.kind === "search";
   let title = dialog ? labels[dialog.kind][0] : "";
-  if (dialog?.kind === "calendarDay") title = dateText(dialog.date, "long");
   if (dialog?.kind === "card" && dialog.card) title = "Edit card";
+  if (dialog?.kind === "account" && dialog.account) title = "Edit bank account";
   if (dialog?.kind === "plan" && dialog.plan) title = "Edit installment plan";
   if (dialog?.kind === "category" && dialog.name) title = "Edit category";
   if (dialog?.kind === "subscription" && dialog.subscription)
@@ -163,7 +188,8 @@ export function Dialogs() {
           <Primitive.Portal forceMount>
             <Primitive.Overlay forceMount asChild>
               <motion.div
-                className={`modal-backdrop is-open react-backdrop${drawer ? " calendar-drawer-backdrop" : ""}`}
+                className="modal-backdrop is-open react-backdrop"
+                data-lenis-prevent
                 initial={calm ? false : { opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -195,21 +221,11 @@ export function Dialogs() {
                   }}
                 >
                   <motion.div
-                    className={`modal react-modal${drawer ? " calendar-drawer" : ""}${search ? " command-palette" : ""}`}
-                    initial={
-                      calm
-                        ? false
-                        : drawer
-                          ? { opacity: 0.8, x: "105%" }
-                          : { opacity: 0, y: 12, scale: 0.98 }
-                    }
-                    animate={{ opacity: 1, x: "0%", y: 0, scale: 1 }}
+                    className={`modal react-modal${search ? " command-palette" : ""}${dialog.kind === "recap" ? " recap-modal" : ""}${dialog.kind === "statementImport" ? " statement-import-modal" : ""}`}
+                    initial={calm ? false : { opacity: 0, y: 12, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={
-                      calm
-                        ? { opacity: 0 }
-                        : drawer
-                          ? { opacity: 0.8, x: "105%" }
-                          : { opacity: 0, y: 8, scale: 0.99 }
+                      calm ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.99 }
                     }
                     transition={
                       calm
@@ -219,11 +235,6 @@ export function Dialogs() {
                   >
                     <div className="modal-head">
                       <div>
-                        {drawer && (
-                          <span className="studio-eyebrow">
-                            CALENDAR / DAY DETAILS
-                          </span>
-                        )}
                         <Primitive.Title>{title}</Primitive.Title>
                         <Primitive.Description>
                           {labels[dialog.kind][1]}
@@ -236,10 +247,7 @@ export function Dialogs() {
                         <X size={18} />
                       </Primitive.Close>
                     </div>
-                    <div
-                      key={key}
-                      className={drawer ? "calendar-drawer-body" : undefined}
-                    >
+                    <div key={key}>
                       <DialogBody dialog={dialog} />
                     </div>
                   </motion.div>
@@ -256,12 +264,14 @@ function DialogBody({ dialog }: { dialog: DialogState }) {
   switch (dialog.kind) {
     case "transaction":
       return <TransactionForm dialog={dialog} />;
+    case "statementImport":
+      return <Suspense fallback={<p role="status">Opening statement importer…</p>}><StatementImport target={dialog.target} /></Suspense>;
     case "day":
       return <DayDetails date={dialog.date} filtered={dialog.filtered} />;
-    case "calendarDay":
-      return <CalendarDetails details={dialog} />;
     case "card":
       return <CardForm card={dialog.card} kind={dialog.cardKind} />;
+    case "account":
+      return <AccountForm account={dialog.account} />;
     case "plan":
       return <PlanForm plan={dialog.plan} />;
     case "planDetail":
@@ -279,8 +289,6 @@ function DialogBody({ dialog }: { dialog: DialogState }) {
       return <RenewalDetails id={dialog.subscriptionId} date={dialog.date} />;
     case "budget":
       return <BudgetForm />;
-    case "settings":
-      return <DataSettings />;
     case "clear":
       return <ClearForm />;
     case "preferences":
@@ -289,6 +297,12 @@ function DialogBody({ dialog }: { dialog: DialogState }) {
       return <CommandPalette />;
     case "reminders":
       return <Reminders />;
+    case "recap":
+      return (
+        <Suspense fallback={<p role="status">Opening recap…</p>}>
+          <MonthlyRecap />
+        </Suspense>
+      );
   }
 }
 function Field({
@@ -314,21 +328,28 @@ function Form({
   save,
   label = "Save",
   pending,
+  deletion,
+  sound = false,
 }: {
   children: ReactNode;
   save: () => void;
   label?: string;
   pending?: string;
+  deletion?: { label: string; description: string; run: () => void };
+  sound?: boolean;
 }) {
-  const { close } = useApp(),
-    [error, setError] = useState("");
+  const { close, state } = useApp(),
+    [error, setError] = useState(""),
+    [confirmDelete, setConfirmDelete] = useState(false);
+  const deleteButton = useRef<HTMLButtonElement>(null);
   return (
     <form
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
-        if (pending) return;
+        if (pending || confirmDelete) return;
         try {
           save();
+          if (sound && state.workspace.soundEffects) void playSaveSound();
           close();
         } catch (error) {
           setError((error as Error).message);
@@ -341,22 +362,69 @@ function Form({
       <p className="modal-error" role={error ? "alert" : undefined}>
         {error}
       </p>
-      <div className="modal-actions">
-        <button
-          type="button"
-          className="secondary cancel-modal"
-          onClick={close}
-        >
-          Cancel
-        </button>
-        <button
-          className={`primary save-modal ${label === "Clear all data" ? "danger-button" : ""}`}
-          type="submit"
-          disabled={Boolean(pending)}
-        >
-          {pending || label}
-        </button>
-      </div>
+      {confirmDelete && deletion ? (
+        <div className="record-delete-confirm" aria-label="Confirm deletion">
+          <p>{deletion.description}</p>
+          <div className="modal-actions">
+            <button
+              className="secondary"
+              type="button"
+              autoFocus
+              onClick={() => {
+                setError("");
+                setConfirmDelete(false);
+                requestAnimationFrame(() => deleteButton.current?.focus());
+              }}
+            >
+              Keep record
+            </button>
+            <button
+              className="primary danger-button"
+              type="button"
+              onClick={() => {
+                try {
+                  deletion.run();
+                  close();
+                } catch (error) {
+                  setError((error as Error).message);
+                }
+              }}
+            >
+              {deletion.label}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="modal-actions">
+          {deletion && (
+            <button
+              ref={deleteButton}
+              type="button"
+              className="secondary danger record-delete"
+              onClick={() => {
+                setError("");
+                setConfirmDelete(true);
+              }}
+            >
+              <Trash2 size={16} /> {deletion.label}
+            </button>
+          )}
+          <button
+            type="button"
+            className="secondary cancel-modal"
+            onClick={close}
+          >
+            Cancel
+          </button>
+          <button
+            className={`primary save-modal ${label === "Clear all data" ? "danger-button" : ""}`}
+            type="submit"
+            disabled={Boolean(pending)}
+          >
+            {pending || label}
+          </button>
+        </div>
+      )}
     </form>
   );
 }
@@ -395,7 +463,11 @@ function TransactionForm({
         : dialog.type || (row?.income && !row.expense ? "income" : "expense"),
     );
   const [amount, setAmount] = useState(
-      String(row?.income || row?.expense || renewal?.subscription.amount || ""),
+      String(
+        row?.income ||
+          row?.expense ||
+          (renewal ? subscriptionCharge(renewal.subscription) : ""),
+      ),
     ),
     [income, setIncome] = useState(String(row?.income || 0)),
     [expense, setExpense] = useState(String(row?.expense || 0));
@@ -407,10 +479,13 @@ function TransactionForm({
         renewal?.subscription.category ||
         "",
     ),
-    [card, setCard] = useState(
-      row?.card || dialog.card || renewal?.subscription.card || "",
+    [payment, setPayment] = useState(() =>
+      row
+        ? row.card || (dialog.duplicate && model.accounts.find((item) => item.id === row.account)?.archived ? "" : row.account) || ""
+        : dialog.card || dialog.account || renewal?.subscription.card || model.defaultAccount?.id || "",
     ),
     [note, setNote] = useState(row?.note || renewal?.subscription.name || "");
+  const account = model.accounts.find((item) => item.id === payment);
   const allocationsList = [
     ...new Set([
       ...Object.keys(row?.categories || {}),
@@ -431,8 +506,10 @@ function TransactionForm({
       model.meta(name).type.toLowerCase() === type ||
       name === category,
   );
+  if (category && !allowed.includes(category)) allowed.push(category);
   return (
     <Form
+      sound
       label={dialog.renewal ? "Record expense" : "Save"}
       save={() => {
         const categories: Record<string, number> = {};
@@ -463,7 +540,8 @@ function TransactionForm({
             expense: outValue,
             categories,
             category: aggregate ? "" : category,
-            card,
+            card: account ? "" : payment,
+            account: account?.id || "",
             note: note.trim(),
             renewal: dialog.renewal,
           },
@@ -592,14 +670,27 @@ function TransactionForm({
             <Select
               id="card"
               label="Payment method"
-              value={card}
-              onChange={setCard}
+              value={payment}
+              onChange={setPayment}
               options={[
                 { value: "", label: "Cash / bank / unspecified" },
-                ...model.cards.map((card) => ({
-                  value: card.id,
-                  label: `${card.name} · •••• ${card.last4}`,
-                })),
+                ...model.accounts
+                  .filter((item) => !item.archived || item.id === payment)
+                  .map((item) => ({
+                    value: item.id,
+                    label: `${item.name} · ${item.bank}${item.lastDigits ? ` •••• ${item.lastDigits}` : ""}${item.archived ? " (archived)" : item.id === model.defaultAccount?.id ? " (default)" : ""}`,
+                  })),
+                ...model.activityCards
+                  .filter(
+                    (item) => item.status !== "Removed" || item.id === payment,
+                  )
+                  .map((item) => ({
+                    value: item.id,
+                    label:
+                      item.status === "Removed"
+                        ? `${item.name} (removed)`
+                        : `${item.name} · •••• ${item.last4}`,
+                  })),
               ]}
             />
           </Field>
@@ -620,6 +711,52 @@ function TransactionForm({
     </Form>
   );
 }
+function SubscriptionOption({
+  label,
+  description,
+  icon,
+  tone,
+  checked,
+  onChange,
+  children,
+}: {
+  label: string;
+  description?: string;
+  icon: ReactNode;
+  tone: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="subscription-option">
+      <label className="subscription-option-toggle">
+        <span
+          className="subscription-option-icon"
+          data-tone={tone}
+          aria-hidden="true"
+        >
+          {icon}
+        </span>
+        <span>
+          <strong>{label}</strong>
+          {description && <small>{description}</small>}
+        </span>
+        <input
+          className="sr-only"
+          type="checkbox"
+          role="switch"
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+          aria-label={label}
+        />
+        <span className="option-switch" aria-hidden="true" />
+      </label>
+      {children && <div className="subscription-option-fields">{children}</div>}
+    </div>
+  );
+}
+
 function SubscriptionForm({
   subscription,
   date,
@@ -627,7 +764,7 @@ function SubscriptionForm({
   subscription?: Subscription;
   date?: string;
 }) {
-  const { model, store, notify } = useApp();
+  const { model, state, store, notify } = useApp();
   const [name, setName] = useState(subscription?.name || "");
   const [amount, setAmount] = useState(String(subscription?.amount ?? ""));
   const [cadence, setCadence] = useState<BillingCadence>(
@@ -642,14 +779,45 @@ function SubscriptionForm({
   const [category, setCategory] = useState(subscription?.category || "");
   const [card, setCard] = useState(subscription?.card || "");
   const [note, setNote] = useState(subscription?.note || "");
+  const [notesEnabled, setNotesEnabled] = useState(Boolean(subscription?.note));
+  const [trial, setTrial] = useState(Boolean(subscription?.trial));
+  const [split, setSplit] = useState(Boolean(subscription?.splitCount));
+  const [people, setPeople] = useState(String(subscription?.splitCount || 2));
+  const [hasEnd, setHasEnd] = useState(Boolean(subscription?.endDate));
+  const [endDate, setEndDate] = useState(subscription?.endDate || "");
+  const [remind, setRemind] = useState(subscription?.reminderDays !== null);
+  const [reminder, setReminder] = useState(
+    String(subscription?.reminderDays ?? ""),
+  );
+  const defaultReminder =
+    state.workspace.subscriptionReminderDays ?? DEFAULT_REMINDER_DAYS;
+  const share = subscriptionCharge({
+    amount: Number(amount),
+    splitCount: split ? Number(people) : undefined,
+  });
   const site = useSiteIcon(subscription?.siteIcon);
   const categories = model.categories.filter(
     (item) => model.meta(item).type !== "Income" || item === category,
   );
+  if (category && !categories.includes(category)) categories.push(category);
   return (
     <Form
+      sound
       label={subscription ? "Save subscription" : "Add subscription"}
       pending={site.pending ? "Looking up icon…" : undefined}
+      deletion={
+        subscription
+          ? {
+              label: "Delete subscription",
+              description:
+                "Delete this schedule and its reminders? Any recorded charges stay in Transactions.",
+              run: () => {
+                store.deleteSubscription(subscription.id);
+                notify("Subscription deleted.");
+              },
+            }
+          : undefined
+      }
       save={() => {
         if (site.invalid)
           throw Error("Enter a public website or clear the website field.");
@@ -662,8 +830,16 @@ function SubscriptionForm({
             status,
             category,
             card,
-            note,
+            note: notesEnabled ? note : undefined,
             siteIcon: site.value,
+            trial,
+            splitCount: split ? Number(people) : undefined,
+            endDate: hasEnd ? endDate : undefined,
+            reminderDays: !remind
+              ? null
+              : reminder === ""
+                ? undefined
+                : Number(reminder),
           },
           subscription?.id,
         );
@@ -685,7 +861,10 @@ function SubscriptionForm({
               placeholder="e.g. Internet, gym, music"
             />
           </Field>
-          <Field label="Charge amount (THB)" id="subscription-amount">
+          <Field
+            label={split ? "Total charge (THB)" : "Charge amount (THB)"}
+            id="subscription-amount"
+          >
             <input
               id="subscription-amount"
               type="number"
@@ -709,25 +888,18 @@ function SubscriptionForm({
               }))}
             />
           </Field>
-          <Field label="First renewal date" id="subscription-date">
+          <Field
+            label={trial ? "Trial ends and first charge" : "First renewal date"}
+            id="subscription-date"
+            full
+          >
             <DatePicker
               id="subscription-date"
-              label="First renewal date"
+              label={
+                trial ? "Trial ends and first charge" : "First renewal date"
+              }
               value={startDate}
               onChange={setStartDate}
-            />
-          </Field>
-          <Field label="Tracking status" id="subscription-status">
-            <Select
-              id="subscription-status"
-              label="Tracking status"
-              value={status}
-              onChange={(value) => setStatus(value as SubscriptionStatus)}
-              options={[
-                { value: "active", label: "Active" },
-                { value: "paused", label: "Paused" },
-                { value: "archived", label: "Archived" },
-              ]}
             />
           </Field>
           <Field label="Expense category (optional)" id="subscription-category">
@@ -757,31 +929,163 @@ function SubscriptionForm({
               ]}
             />
           </Field>
-          <Field label="Notes (optional)" id="subscription-note" full>
-            <textarea
-              id="subscription-note"
-              maxLength={500}
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              placeholder="Plan details or where to manage billing"
-            />
-          </Field>
         </div>
         <SiteIconField id="subscription-site" lookup={site} />
-        <p className="preview-box">
-          {Number(amount) > 0 && Number.isFinite(Number(amount)) && (
-            <>
-              About{" "}
-              <b>
-                {baht2(monthlyEquivalent({ amount: Number(amount), cadence }))}{" "}
-                / month
-              </b>
-              .{" "}
-            </>
-          )}
-          Your first date anchors the schedule. Pausing or archiving stops
-          reminders here without changing the service or past transactions.
-        </p>
+      </div>
+      <div className="form-section subscription-options-section">
+        <h4>MORE OPTIONS</h4>
+        <div className="subscription-options">
+          <SubscriptionOption
+            label="Free trial"
+            tone="amber"
+            icon={<Gift size={17} />}
+            checked={trial}
+            onChange={setTrial}
+            description={
+              trial && Finance.validDate(startDate)
+                ? `First paid charge on ${dateText(startDate)}`
+                : undefined
+            }
+          />
+          <SubscriptionOption
+            label="Split with others"
+            tone="mint"
+            icon={<Users size={17} />}
+            checked={split}
+            onChange={setSplit}
+            description={
+              split && share > 0
+                ? `Your share ${baht2(share)} per charge`
+                : undefined
+            }
+          >
+            {split && (
+              <Field label="People including you" id="subscription-split">
+                <NumberField
+                  id="subscription-split"
+                  label="people"
+                  min={2}
+                  max={100}
+                  value={people}
+                  onChange={setPeople}
+                />
+              </Field>
+            )}
+          </SubscriptionOption>
+          <SubscriptionOption
+            label="Has an end"
+            tone="blue"
+            icon={<Flag size={17} />}
+            checked={hasEnd}
+            onChange={(value) => {
+              setHasEnd(value);
+              if (value && !endDate) setEndDate(startDate);
+            }}
+          >
+            {hasEnd && (
+              <Field label="Last billable date" id="subscription-end">
+                <DatePicker
+                  id="subscription-end"
+                  label="Last billable date"
+                  value={endDate}
+                  onChange={setEndDate}
+                />
+              </Field>
+            )}
+          </SubscriptionOption>
+          <SubscriptionOption
+            label="Remind me about this item"
+            tone="coral"
+            icon={<Bell size={17} />}
+            checked={remind}
+            onChange={setRemind}
+            description={
+              remind ? "In-app reminder before a scheduled charge" : undefined
+            }
+          >
+            {remind && (
+              <Field label="Reminder timing" id="subscription-reminder">
+                <Select
+                  id="subscription-reminder"
+                  label="Reminder timing"
+                  value={reminder}
+                  onChange={setReminder}
+                  options={[
+                    {
+                      value: "",
+                      label: `Follow Settings · ${defaultReminder === 0 ? "charge day" : `${defaultReminder} ${defaultReminder === 1 ? "day" : "days"} before`}`,
+                    },
+                    ...Array.from(
+                      { length: MAX_REMINDER_DAYS + 1 },
+                      (_, day) => ({
+                        value: String(day),
+                        label:
+                          day === 0
+                            ? "On charge day"
+                            : `${day} ${day === 1 ? "day" : "days"} before`,
+                      }),
+                    ),
+                  ]}
+                />
+              </Field>
+            )}
+          </SubscriptionOption>
+          <SubscriptionOption
+            label="Notes"
+            tone="amber"
+            icon={<FileText size={17} />}
+            checked={notesEnabled}
+            onChange={setNotesEnabled}
+          >
+            {notesEnabled && (
+              <Field label="Subscription notes" id="subscription-note">
+                <textarea
+                  id="subscription-note"
+                  maxLength={500}
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                  placeholder="Plan details or where to manage billing"
+                />
+              </Field>
+            )}
+          </SubscriptionOption>
+          <SubscriptionOption
+            label="Active"
+            tone="violet"
+            icon={<Power size={17} />}
+            checked={status === "active"}
+            onChange={(enabled) => setStatus(enabled ? "active" : "paused")}
+            description={
+              status === "active"
+                ? "Included in forecasts and Calendar"
+                : "Upcoming charges are paused"
+            }
+          >
+            {status !== "active" && (
+              <Field label="Tracking status" id="subscription-status">
+                <Select
+                  id="subscription-status"
+                  label="Tracking status"
+                  value={status}
+                  onChange={(value) => setStatus(value as SubscriptionStatus)}
+                  options={[
+                    { value: "paused", label: "Paused" },
+                    { value: "archived", label: "Archived" },
+                  ]}
+                />
+              </Field>
+            )}
+          </SubscriptionOption>
+        </div>
+        {share > 0 && Number.isFinite(share) && (
+          <p className="preview-box">
+            Estimated{" "}
+            <b>
+              {baht2(monthlyEquivalent({ amount: share, cadence }))} / month
+            </b>
+            {split ? " for your share" : ""}.
+          </p>
+        )}
       </div>
     </Form>
   );
@@ -838,15 +1142,14 @@ function RenewalDetails({ id, date }: { id: string; date: string }) {
         </div>
         <div>
           <h3>{subscription.name}</h3>
-          <p>
-            {CADENCES[subscription.cadence]} · {dateText(date, "long")}
-          </p>
+          <p>{CADENCES[subscription.cadence]}</p>
         </div>
+        <ChargeDate date={date} />
       </div>
       <div className="detail-summary renewal-detail-summary">
         <div>
           <span>Expected charge</span>
-          <b>{baht2(subscription.amount)}</b>
+          <b>{baht2(subscriptionCharge(subscription))}</b>
         </div>
         <div>
           <span>Status</span>
@@ -971,7 +1274,12 @@ export function DayDetails({
   const { model, filters, month, store, open, close, notify } = useApp();
   const rows = (
       filtered
-        ? Finance.filter(model.transactions, { ...filters, month }, model.cards)
+        ? Finance.filter(
+            model.transactions,
+            { ...filters, month },
+            model.activityCards,
+            model.accounts,
+          )
         : model.transactions
     ).filter((row) => row.date === date),
     sum = Finance.totals(rows);
@@ -1013,6 +1321,7 @@ export function DayDetails({
       </p>
       <div className="entry-list">
         {rows.map((row) => {
+          const account = model.accounts.find((item) => item.id === row.account);
           const edit = () => open({ kind: "transaction", row }),
             duplicate = () =>
               open({ kind: "transaction", row, duplicate: true });
@@ -1078,8 +1387,17 @@ export function DayDetails({
                 </div>
                 <p>
                   {row.note || "No note"}
+                  {account ? (
+                    <span className="entry-statement-source">
+                      {account.name} · {account.bank}{account.lastDigits ? ` · •••• ${account.lastDigits}` : ""}
+                    </span>
+                  ) : row.statement && (
+                    <span className="entry-statement-source">
+                      {row.statement.bank}{row.statement.accountLast4 ? ` · •••• ${row.statement.accountLast4}` : ""}
+                    </span>
+                  )}
                   {row.card
-                    ? ` · ${model.cards.find((card) => card.id === row.card)?.name || "Card"}`
+                    ? ` · ${model.activityCards.find((card) => card.id === row.card)?.name || "Card"}`
                     : ""}
                 </p>
                 <div className="entry-amounts">
@@ -1116,41 +1434,136 @@ export function DayDetails({
     </>
   );
 }
+const accountBanks = STATEMENT_BANKS.filter((bank) => bank !== "CardX" && bank !== "KTC");
+
+function AccountForm({ account }: { account?: BankAccount }) {
+  const { store, notify } = useApp();
+  const savedBank = account?.bank || "";
+  const [name, setName] = useState(account?.name || "");
+  const [bank, setBank] = useState<string>(accountBanks.some((item) => item === savedBank) ? savedBank : savedBank ? "Other bank" : "");
+  const [otherBank, setOtherBank] = useState(savedBank);
+  const [lastDigits, setLastDigits] = useState(account?.lastDigits || "");
+  const [color, setColor] = useState(account?.color || "#2C9B72");
+  const [color2, setColor2] = useState(account?.color2 || "#17211F");
+  const draft = { name, bank: bank === "Other bank" ? otherBank : bank, lastDigits, color, color2 };
+  return (
+    <Form
+      label="Save account"
+      sound
+      deletion={account && !account.archived ? {
+        label: "Archive account",
+        description: "Archive this account? Its transactions stay in your ledger, and you can restore the account any time.",
+        run: () => {
+          store.archiveAccount(account.id, true);
+          notify("Bank account archived.");
+        },
+      } : undefined}
+      save={() => {
+        store.saveAccount(draft, account?.id);
+        notify("Bank account saved.");
+      }}
+    >
+      <div className="form-section">
+        <div className="form-grid">
+          <Field label="Account nickname" id="account-name" full>
+            <input id="account-name" value={name} maxLength={60} onChange={(event) => setName(event.target.value)} placeholder="e.g. Everyday savings" />
+          </Field>
+          <Field label="Bank" id="account-bank">
+            <Select id="account-bank" label="Bank" value={bank} onChange={setBank} options={[
+              { value: "", label: "Choose bank" },
+              ...accountBanks.map((item) => ({ value: item, label: item })),
+            ]} />
+          </Field>
+          <Field label="Last 4 or 5 digits (optional)" id="account-digits">
+            <input id="account-digits" value={lastDigits} inputMode="numeric" maxLength={5}
+              onChange={(event) => setLastDigits(event.target.value.replace(/\D/g, ""))} placeholder="01234" />
+          </Field>
+          {bank === "Other bank" && (
+            <Field label="Bank name" id="account-custom-bank" full>
+              <input id="account-custom-bank" value={otherBank} maxLength={60} onChange={(event) => setOtherBank(event.target.value)} />
+            </Field>
+          )}
+        </div>
+        <div className="account-preview" aria-label="Account cover preview">
+          <AccountBook account={{ ...draft, color: normalizeColor(color) || undefined, color2: normalizeColor(color2) || undefined }} />
+        </div>
+        <div className="card-gradient-editors">
+          <ColorPicker id="account-color" label="Gradient start" value={color} onChange={setColor} />
+          <ColorPicker id="account-color2" label="Gradient end" value={color2} onChange={setColor2} />
+        </div>
+      </div>
+    </Form>
+  );
+}
 function CardForm({ card, kind }: { card?: Card; kind?: "credit" | "cash" }) {
   const { store, notify } = useApp();
+  const savedDesign = card?.artwork?.kind === "catalog" ? findCardArtwork(card.artwork.id) : undefined;
   const [name, setName] = useState(card?.name || ""),
     [last4, setLast4] = useState(card?.last4 || ""),
     [cardKind, setKind] = useState(card?.kind || kind || "credit");
   const [due, setDue] = useState(
       String(card?.dueDay || Number(card?.paymentDue?.slice(8, 10)) || ""),
     ),
+    [statement, setStatement] = useState(String(card?.statementDay ?? "")),
     [status, setStatus] = useState(card?.status || "Active"),
     [network, setNetwork] = useState(
-      isCardNetwork(card?.network) ? card.network : "mastercard",
+      isCardNetwork(card?.network) ? card.network : savedDesign?.pattern?.network || "mastercard",
     ),
+    [finish, setFinish] = useState(card?.finish),
     [color, setColor] = useState(card?.color || COLORS[0]),
     [color2, setColor2] = useState(card?.color2 || "#17211F");
+  const [artwork, setArtwork] = useState(
+    isCardArtwork(card?.artwork) ? card.artwork : undefined,
+  );
+  const [networkPicked, setNetworkPicked] = useState(false);
+  const [issuer, setIssuer] = useState(card?.issuer || knownIssuer(card?.name || "") || "");
+  const [issuerPicked, setIssuerPicked] = useState(Boolean(card?.issuer));
+  const [preparing, setPreparing] = useState(false);
   const preview = {
     name,
+    issuer,
     last4,
     kind: cardKind,
     status,
     network,
+    artwork,
+    finish:
+      finish ||
+      (cardKind === "credit" ? ("metal" as const) : ("prism" as const)),
     color: normalizeColor(color) || "#7460DC",
     color2: normalizeColor(color2) || "#17211F",
   };
   return (
     <Form
+      sound
+      pending={preparing ? "Preparing image…" : undefined}
+      deletion={
+        card
+          ? {
+              label: "Delete card",
+              description:
+                "Remove this card from your wallet and future reminders? Recorded purchases keep the card name in your history.",
+              run: () => {
+                store.deleteCard(card.id);
+                notify("Card deleted.");
+              },
+            }
+          : undefined
+      }
       save={() => {
-        store.saveCard({
-          ...card,
-          ...preview,
-          id: card?.id || "",
-          color,
-          color2,
-          dueDay: due ? Number(due) : null,
-          paymentDue: null,
-        });
+        store.saveCard(
+          {
+            ...card,
+            ...preview,
+            id: card?.id || "",
+            color,
+            color2,
+            dueDay: due ? Number(due) : null,
+            statementDay: statement ? Number(statement) : null,
+            paymentDue: null,
+          },
+          Boolean(card),
+        );
         notify("Card saved.");
       }}
     >
@@ -1175,6 +1588,12 @@ function CardForm({ card, kind }: { card?: Card; kind?: "credit" | "cash" }) {
               placeholder="1234"
             />
           </Field>
+          <Field label="Card issuer (optional)" id="card-issuer">
+            <input id="card-issuer" value={issuer} maxLength={60} onChange={(event) => {
+              setIssuer(event.target.value);
+              setIssuerPicked(true);
+            }} placeholder="e.g. KBank" />
+          </Field>
           <Field label="Card type" id="card-kind">
             <Select
               id="card-kind"
@@ -1185,6 +1604,16 @@ function CardForm({ card, kind }: { card?: Card; kind?: "credit" | "cash" }) {
                 { value: "credit", label: "Credit card" },
                 { value: "cash", label: "Cash card" },
               ]}
+            />
+          </Field>
+          <Field label="Statement closing day (optional)" id="statement-day">
+            <NumberField
+              id="statement-day"
+              label="statement closing day"
+              min={1}
+              max={31}
+              value={statement}
+              onChange={setStatement}
             />
           </Field>
           <Field label="Payment due day (optional)" id="due">
@@ -1214,7 +1643,10 @@ function CardForm({ card, kind }: { card?: Card; kind?: "credit" | "cash" }) {
               label="Card network"
               value={network}
               onChange={(next) => {
-                if (isCardNetwork(next)) setNetwork(next);
+                if (isCardNetwork(next)) {
+                  setNetwork(next);
+                  setNetworkPicked(true);
+                }
               }}
               options={Object.entries(CARD_NETWORKS).map(([value, label]) => ({
                 value,
@@ -1222,11 +1654,29 @@ function CardForm({ card, kind }: { card?: Card; kind?: "credit" | "cash" }) {
               }))}
             />
           </Field>
+          <Field label="Card finish" id="card-finish">
+            <Select
+              id="card-finish"
+              label="Card finish"
+              value={preview.finish}
+              onChange={(next) => {
+                if (isCardFinish(next)) setFinish(next);
+              }}
+              options={[...CARD_FINISHES]}
+            />
+          </Field>
         </div>
-        <div className="card-preview-wrap">
-          <span>LIVE PREVIEW</span>
-          <CardPreview card={preview} />
-        </div>
+        <CardDesignPicker
+          card={preview}
+          onChange={(next) => {
+            const design = next?.kind === "catalog" ? findCardArtwork(next.id) : undefined;
+            if (design?.issuer && (!issuerPicked || !issuer.trim())) setIssuer(design.issuer);
+            if (design?.pattern && !networkPicked) setNetwork(design.pattern.network);
+            setArtwork(next);
+          }}
+          preparing={preparing}
+          onPreparing={setPreparing}
+        />
         <div className="gradient-heading">
           <h4>TWO-COLOR GRADIENT</h4>
           <p>Choose a start and end color to make this card yours.</p>
@@ -1263,7 +1713,7 @@ function PlanForm({ plan }: { plan?: Plan }) {
     [card, setCard] = useState(plan?.card || "");
   const [appearance, setAppearance] = useState<PlanAppearanceState>({
     glyph: glyphForPlan(plan),
-    coverPhoto: isPlanCover(plan?.coverPhoto) ? plan.coverPhoto : undefined,
+    coverPhoto: isCoverPhoto(plan?.coverPhoto) ? plan.coverPhoto : undefined,
     coverFrame: isCoverFrame(plan?.coverFrame) ? plan.coverFrame : undefined,
   });
   const [preparing, setPreparing] = useState(false);
@@ -1271,6 +1721,20 @@ function PlanForm({ plan }: { plan?: Plan }) {
   const calc = calcPlan(Number(amount) || 0, months, rate);
   return (
     <Form
+      sound
+      deletion={
+        plan
+          ? {
+              label: "Delete installment plan",
+              description:
+                "Delete this plan and its progress? Payments you recorded in Transactions are kept.",
+              run: () => {
+                store.deletePlan(plan.id);
+                notify("Installment plan deleted.");
+              },
+            }
+          : undefined
+      }
       pending={
         preparing
           ? "Preparing photo…"
@@ -1281,21 +1745,24 @@ function PlanForm({ plan }: { plan?: Plan }) {
       save={() => {
         if (site.invalid)
           throw Error("Enter a public website or clear the website field.");
-        store.savePlan({
-          ...appearance,
-          siteIcon: site.value,
-          id: plan?.id || "",
-          name,
-          amount: Number(amount),
-          months,
-          rate,
-          status,
-          startMonth: start,
-          paidMonths: Number(paid),
-          card,
-          monthly: calc.monthly,
-          total: calc.total,
-        });
+        store.savePlan(
+          {
+            ...appearance,
+            siteIcon: site.value,
+            id: plan?.id || "",
+            name,
+            amount: Number(amount),
+            months,
+            rate,
+            status,
+            startMonth: start,
+            paidMonths: Number(paid),
+            card,
+            monthly: calc.monthly,
+            total: calc.total,
+          },
+          Boolean(plan),
+        );
         notify("Installment plan saved.");
       }}
     >
@@ -1380,10 +1847,17 @@ function PlanForm({ plan }: { plan?: Plan }) {
               onChange={setCard}
               options={[
                 { value: "", label: "No card" },
-                ...model.cards.map((card) => ({
-                  value: card.id,
-                  label: card.name,
-                })),
+                ...model.activityCards
+                  .filter(
+                    (item) => item.status !== "Removed" || item.id === card,
+                  )
+                  .map((item) => ({
+                    value: item.id,
+                    label:
+                      item.status === "Removed"
+                        ? `${item.name} (removed)`
+                        : item.name,
+                  })),
               ]}
             />
           </Field>
@@ -1409,7 +1883,7 @@ function PlanForm({ plan }: { plan?: Plan }) {
         value={appearance}
         onChange={setAppearance}
         color={safeColor(
-          model.cards.find((item) => item.id === card)?.color,
+          model.activityCards.find((item) => item.id === card)?.color,
           "#9b8cdb",
         )}
         preparing={preparing}
@@ -1480,6 +1954,20 @@ function CategoryForm({ original }: { original?: string }) {
     [color, setColor] = useState(info.color);
   return (
     <Form
+      sound
+      deletion={
+        original
+          ? {
+              label: "Delete category",
+              description:
+                "Remove this category from new entry choices? Existing transactions keep their category and amounts.",
+              run: () => {
+                store.deleteCategory(original);
+                notify("Category deleted.");
+              },
+            }
+          : undefined
+      }
       save={() => {
         store.saveCategory(name, { type, color }, original);
         notify("Category saved.");
@@ -1526,6 +2014,7 @@ function BudgetForm() {
     [amount, setAmount] = useState(String(state.budgets[month] || ""));
   return (
     <Form
+      sound
       save={() => {
         store.setBudget(month, Number(amount));
         notify("Monthly budget saved.");
@@ -1573,15 +2062,10 @@ function ClearForm() {
     >
       <div className="reset-summary">
         <p>
-          This clears all transactions, credit and cash cards, installment
-          plans, categories, budgets, and workbook edits saved for this site in
-          this browser.
+          This clears transactions, cards, plans, categories, subscriptions,
+          budgets, and workbook edits from the open ledger in this browser.
         </p>
-        <p>
-          The old workbook history stays excluded after reload. Your source
-          Excel file is unchanged. Save a backup first if you want to restore
-          this workspace later.
-        </p>
+        <p>Save a backup first if you want to restore this ledger later.</p>
         <button
           className="secondary"
           type="button"
@@ -1675,57 +2159,6 @@ function PreferencesForm() {
     </Form>
   );
 }
-function DataSettings() {
-  const { state, model, open } = useApp();
-  return (
-    <>
-      <div className="detail-summary">
-        <div>
-          <span>Workspace</span>
-          <b>
-            {state.workspace.mode === "fresh"
-              ? "Personal ledger"
-              : "Workbook + personal entries"}
-          </b>
-        </div>
-        <div>
-          <span>Transactions</span>
-          <b>{model.transactions.length}</b>
-        </div>
-        <div>
-          <span>Cards</span>
-          <b>{model.cards.length}</b>
-        </div>
-      </div>
-      <p className="ledger-hint">
-        Save data keeps your workspace mode, transactions, cards, plans,
-        categories, subscriptions, linked renewals, budgets, pins, and
-        preferences in a portable backup. Browser data does not sync between
-        devices.
-      </p>
-      <div className="entry-actions">
-        <button
-          className="primary"
-          onClick={() => document.getElementById("save-backup-button")?.click()}
-        >
-          Save data
-        </button>
-        <button
-          className="secondary"
-          onClick={() => document.getElementById("load-backup-button")?.click()}
-        >
-          Load data
-        </button>
-        <button
-          className="secondary danger-button"
-          onClick={() => open({ kind: "clear" })}
-        >
-          Clear data & start fresh
-        </button>
-      </div>
-    </>
-  );
-}
 function Reminders() {
   const { model, state, open, navigate } = useApp(),
     month = Finance.localDate().slice(0, 7),
@@ -1734,7 +2167,9 @@ function Reminders() {
     ),
     budget = state.budgets[month] || 0,
     dues = model.upcoming().slice(0, 6),
-    renewals = model.renewals.upcoming(Finance.localDate(), 14).slice(0, 6);
+    renewals = model.renewals
+      .reminders(Finance.localDate(), state.workspace.subscriptionReminderDays)
+      .slice(0, 6);
   return (
     <div className="space-notifications">
       {budget > 0 && sum.expense >= budget && (
@@ -1781,7 +2216,8 @@ function Reminders() {
           <span>
             <strong>{subscription.name}</strong>
             <small>
-              Renewal · {dateText(date)} · {baht2(subscription.amount)}
+              Renewal · {dateText(date)} ·{" "}
+              {baht2(subscriptionCharge(subscription))}
             </small>
           </span>
           <ArrowRight />

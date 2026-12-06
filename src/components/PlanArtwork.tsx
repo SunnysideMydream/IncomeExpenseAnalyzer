@@ -4,7 +4,7 @@ import { useApp } from "../context";
 import {
   DEFAULT_COVER_FRAME,
   isCoverFrame,
-  isPlanCover,
+  isCoverPhoto,
 } from "../lib/appearance";
 import type { CSSVars, Plan } from "../types";
 import { PlanIcon } from "./RecordIcon";
@@ -24,7 +24,7 @@ export function PlanArtwork({
   preview?: boolean;
 }) {
   const { calm } = useApp();
-  const photo = isPlanCover(plan.coverPhoto) ? plan.coverPhoto : undefined;
+  const photo = isCoverPhoto(plan.coverPhoto) ? plan.coverPhoto : undefined;
   const frame = isCoverFrame(plan.coverFrame)
     ? plan.coverFrame
     : DEFAULT_COVER_FRAME;

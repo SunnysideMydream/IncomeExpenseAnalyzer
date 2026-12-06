@@ -1,9 +1,11 @@
 import { useEffect } from "react";
-import { ArrowRight, CalendarDays, Plus } from "lucide-react";
+import { ArrowRight, CalendarDays, Calculator, Plus } from "lucide-react";
 import { useApp } from "../context";
+import { scrollWorkspaceTo } from "../lib/scroll";
 import { baht2, Finance, monthText } from "../lib/finance";
 import { MonthPicker } from "../components/common";
 import { WalletCard } from "../components/shadcnspace/WalletCard";
+import { StatementSimulator } from "../components/StatementSimulator";
 export default function Cards() {
   const {
       model,
@@ -13,6 +15,7 @@ export default function Cards() {
       cardActivity,
       openCalendar,
       walletJump,
+      calm,
     } = useApp(),
     rows = model.transactions.filter(
       (row) => row.date.startsWith(cardMonth) && row.card && row.expense > 0,
@@ -33,7 +36,7 @@ export default function Cards() {
   };
   return (
     <>
-      <div className="toolbar">
+      <div className="toolbar" data-page-enter="controls">
         <div>
           <h2>Your card wallet</h2>
           <p className="period">Credit cards and cash cards in one place</p>
@@ -50,6 +53,17 @@ export default function Cards() {
           >
             <CalendarDays size={16} /> Calendar
           </button>
+          <button
+            className="secondary"
+            onClick={() => {
+              const section = document.getElementById("statement-simulator");
+              if (!section) return;
+              section.focus({ preventScroll: true });
+              scrollWorkspaceTo(section, !calm);
+            }}
+          >
+            <Calculator size={16} /> Simulate purchase
+          </button>
           <button className="primary" onClick={() => open({ kind: "card" })}>
             <Plus size={16} /> Add card
           </button>
@@ -60,6 +74,8 @@ export default function Cards() {
         return (
           <section
             className="wallet-section"
+            data-page-enter="item"
+            data-scroll-reveal
             aria-labelledby={`wallet-${kind}-title`}
             key={kind}
           >
@@ -101,7 +117,12 @@ export default function Cards() {
           </section>
         );
       })}
-      <section className="card wallet-spending-summary">
+      <StatementSimulator />
+      <section
+        className="card wallet-spending-summary"
+        data-page-enter="item"
+        data-scroll-reveal
+      >
         <div className="toolbar">
           <div>
             <h3>Card spending</h3>

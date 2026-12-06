@@ -23,6 +23,7 @@ export function Segmented<T extends string>({
       >
         {options.map((option) => (
           <button
+            type="button"
             key={option.value}
             className={value === option.value ? "active" : ""}
             aria-pressed={value === option.value}

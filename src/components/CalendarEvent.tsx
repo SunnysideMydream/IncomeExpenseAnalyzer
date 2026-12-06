@@ -54,10 +54,12 @@ export function CalendarEvent({
   item,
   today,
   onOpen,
+  opensDialog = true,
 }: {
   item: CalendarItem;
   today: string;
-  onOpen: () => void;
+  onOpen: (trigger: HTMLButtonElement) => void;
+  opensDialog?: boolean;
 }) {
   const { model } = useApp();
   const { Icon } = eventMeta[item.kind];
@@ -68,8 +70,8 @@ export function CalendarEvent({
       type="button"
       className="planner-event-row"
       data-event-kind={item.kind}
-      aria-haspopup="dialog"
-      onClick={onOpen}
+      aria-haspopup={opensDialog ? "dialog" : undefined}
+      onClick={(event) => onOpen(event.currentTarget)}
     >
       <span className={`planner-event-icon event-${item.kind}`}>
         <RecordIcon

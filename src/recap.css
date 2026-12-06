@@ -1,0 +1,134 @@
+.react-modal.recap-modal {
+  width: min(36rem, calc(100% - 1.1rem));
+}
+.recap-poster {
+  --recap-ink: #f6f4ff;
+  --recap-muted: #c4c1d7;
+  --recap-income: #a6efd9;
+  --recap-spending: #ffbfae;
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  gap: 0.72rem;
+  padding: clamp(0.9rem, 4vw, 1.85rem);
+  color: var(--recap-ink);
+  font-variant-numeric: tabular-nums;
+  background:
+    radial-gradient(ellipse at top right, #49386b, transparent 63%),
+    linear-gradient(145deg, #201d38, #101524);
+  border: 1px solid #c9b7ff40;
+  border-radius: 1rem;
+}
+.recap-poster::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -38% -18% 45% 49%;
+  background: repeating-radial-gradient(
+    ellipse,
+    transparent 0 11px,
+    #c9b7ff37 11px 12px
+  );
+  mask-image: radial-gradient(ellipse, #000 29%, transparent 70%);
+  transform: rotate(-18deg);
+}
+.recap-masthead {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #c9b7ff;
+  font-size: 0.82rem;
+  font-weight: 710;
+}
+.recap-poster h3,
+.recap-poster h4 {
+  color: inherit;
+  font-weight: 690;
+}
+.recap-poster h3 {
+  font-size: clamp(1.25rem, 4vw, 2rem);
+  letter-spacing: -0.055em;
+}
+.recap-poster h4 {
+  margin-top: 0.42rem;
+  font-size: 0.88rem;
+}
+.recap-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 0.9rem;
+  margin: 0;
+}
+.recap-totals dt,
+.recap-note {
+  color: var(--recap-muted);
+  font-size: 0.76rem;
+}
+.recap-totals dd {
+  margin: 0;
+  font-size: clamp(1rem, 2.8vw, 1.4rem);
+  font-weight: 665;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+.recap-net {
+  grid-column: 1 / -1;
+}
+.recap-net dd {
+  font-size: clamp(1.9rem, 6.5vw, 3.4rem);
+  letter-spacing: -0.065em;
+  line-height: 1.06;
+}
+.recap-income {
+  color: var(--recap-income);
+}
+.recap-expense {
+  color: var(--recap-spending);
+}
+.recap-ratio {
+  height: 0.36rem;
+  border-radius: 2rem;
+  background: linear-gradient(
+    to right,
+    var(--recap-income) var(--income-share),
+    var(--recap-spending) var(--income-share)
+  );
+  transform-origin: left;
+}
+.recap-ratio[data-empty="true"] {
+  background: #ffffff26;
+}
+.recap-categories {
+  display: grid;
+  gap: 0.32rem;
+  margin: 0;
+  color: var(--recap-ink);
+  font-size: 0.82rem;
+}
+.recap-categories > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  align-items: start;
+  padding-top: 0.32rem;
+  border-top: 1px solid #ffffff2a;
+}
+.recap-categories dt {
+  overflow-wrap: anywhere;
+}
+.recap-categories dd {
+  margin: 0;
+  font-weight: 650;
+}
+.recap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.7rem;
+  align-items: center;
+  margin-top: 0.9rem;
+}
+.recap-actions p {
+  color: var(--muted);
+  font-size: 0.8rem;
+}

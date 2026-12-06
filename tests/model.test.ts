@@ -59,6 +59,129 @@ const card: Card = {
   dueDay: 31,
 };
 describe("React data compatibility", () => {
+  it("sets the bank account default, preserves old attribution, and restores archived accounts from backup", () => {
+    const storage = memory();
+    const store = createLedgerStore(storage, emptyWorkbook(), "fresh");
+    const before = store.saveTransaction(expense());
+    const common = { bank: "KBank", lastDigits: "06789", color: "#246", color2: "#13A85E" };
+    const first = store.saveAccount({ ...common, name: "Savings" });
+    const second = store.saveAccount({ ...common, name: "Bills", bank: "SCB", lastDigits: "0123" });
+    expect(first.color).toBe("#224466");
+    expect(store.model().defaultAccount?.id).toBe(first.id);
+    expect(store.saveTransaction(expense()).account).toBe(first.id);
+    store.setDefaultAccount(second.id);
+    expect(store.saveTransaction(expense()).account).toBe(second.id);
+    expect(store.saveTransaction(expense({ card: "user-card" })).account).toBeUndefined();
+    expect(store.saveTransaction(expense({ account: "" })).account).toBeUndefined();
+    expect(store.saveTransaction({ ...before, note: "Still unassigned" }, before.id).account).toBeUndefined();
+    const linked = store.saveTransaction(expense({ account: second.id }));
+    store.archiveAccount(second.id, true);
+    expect(store.model().defaultAccount?.id).toBe(first.id);
+    expect(() => store.saveTransaction(expense({ account: second.id }))).toThrow(/active bank account/);
+    expect(store.saveTransaction({ ...linked, note: "Edited" }, linked.id).account).toBe(second.id);
+    expect(Finance.filter(store.model().transactions, { account: second.id })).toHaveLength(2);
+    const restored = parseBackup(backupSource(store.getSnapshot()));
+    const ledger = selectLedger(restored, emptyWorkbook());
+    expect(ledger.accounts[1]).toMatchObject({ lastDigits: "0123", archived: true });
+    expect(ledger.defaultAccount?.id).toBe(first.id);
+    expect(ledger.transactions.find((row) => row.id === linked.id)?.account).toBe(second.id);
+    store.archiveAccount(second.id, false);
+    expect(store.model().activeAccounts).toHaveLength(2);
+  });
+  it("round-trips an artwork catalog ID and a framed upload for existing cards", () => {
+    const storage = memory();
+    const store = createLedgerStore(storage, workbook);
+    const workbookCard = store.model().cards[0];
+    const catalog = { kind: "catalog", id: "kbank-plustinum-jade" } as const;
+    const upload = {
+      kind: "upload",
+      photo: "data:image/jpeg;base64,/9j/2Q==",
+      frame: { x: 0.27, y: 0.73, zoom: 1.35 },
+    } as const;
+    store.saveCard({ ...workbookCard, artwork: catalog }, true);
+    store.saveCard({ ...card, artwork: upload });
+    store.reload();
+    const restored = parseBackup(backupSource(store.getSnapshot()));
+    expect(restored.cardOverrides[workbookCard.id].artwork).toEqual(catalog);
+    expect(restored.localCards[0]).toMatchObject({
+      id: card.id,
+      dueDay: 31,
+      artwork: upload,
+    });
+    expect(
+      store.model().cards.find((item) => item.id === card.id)?.artwork,
+    ).toEqual(upload);
+    const backupWithBadArt = backupSource({
+      ...restored,
+      localCards: [
+        {
+          ...card,
+          artwork: { ...upload, photo: "data:image/svg+xml;base64,AA==" },
+        },
+      ],
+    });
+    expect(() => parseBackup(backupWithBadArt)).toThrow(/card artwork/);
+    expect(() =>
+      store.saveCard(
+        {
+          ...card,
+          artwork: { ...upload, frame: { ...upload.frame, zoom: 4 } },
+        },
+        true,
+      ),
+    ).toThrow(/card artwork/);
+    store.saveCard(card, true);
+    expect(
+      parseBackup(backupSource(store.getSnapshot())).localCards[0].artwork,
+    ).toBeUndefined();
+  });
+  it("removes a local card and category while keeping historical labels and values", () => {
+    const row = expense({ card: card.id });
+    const storage = memory({
+      "mw-tx": JSON.stringify([row]),
+      "mw-cards": JSON.stringify([card]),
+    });
+    const store = createLedgerStore(storage, workbook, "fresh");
+    store.deleteCard(card.id);
+    store.deleteCategory("Food");
+    store.reload();
+    expect(store.model().cards).toEqual([]);
+    expect(store.model().categories).toEqual([]);
+    expect(store.model().allCategories).toEqual(["Food"]);
+    expect(store.model().upcoming("2026-10-21")).toEqual([]);
+    expect(store.getSnapshot().transactions).toEqual([row]);
+    expect(Finance.csv([row], store.model().activityCards)).toContain(
+      card.name,
+    );
+    expect(
+      parseBackup(backupSource(store.getSnapshot())).workspace
+        .removedCards?.[0],
+    ).toEqual({
+      id: card.id,
+      name: card.name,
+      color: card.color,
+      kind: "cash",
+    });
+    store.saveCategory("Food", { type: "Expense", color: "#8844CC" });
+    expect(store.model().categories).toEqual(["Food"]);
+  });
+  it("keeps removed workbook plans and cards hidden through backup restore", () => {
+    const store = createLedgerStore(memory(), workbook);
+    const plan = store.model().plans[0];
+    const baseCard = store.model().cards[0];
+    const spending = Finance.totals(store.model().transactions).expense;
+    store.togglePin(plan.id);
+    store.deletePlan(plan.id);
+    store.deleteCard(baseCard.id);
+    store.restore(parseBackup(backupSource(store.getSnapshot())));
+    expect(store.model().plans.some(({ id }) => id === plan.id)).toBe(false);
+    expect(store.getSnapshot().workspace.pinnedPlans).toEqual([]);
+    expect(store.model().cards.some(({ id }) => id === baseCard.id)).toBe(
+      false,
+    );
+    expect(Finance.totals(store.model().transactions).expense).toBe(spending);
+    expect(() => store.savePlan(plan, true)).toThrow();
+  });
   it("preserves card networks and plan artwork through progress and backup restore", () => {
     const storage = memory({ "mw-workspace": '{"mode":"fresh"}' });
     const store = createLedgerStore(storage, workbook);
@@ -305,6 +428,7 @@ describe("React data compatibility", () => {
         profile: { name: "My money" },
         density: "compact" as const,
         motion: "reduced" as const,
+        soundEffects: true,
         pinnedPlans: ["plan-a"],
       },
     };

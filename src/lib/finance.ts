@@ -1,6 +1,7 @@
 // Reuse the exact dependency-free calculation core tested by the original app.
 import "../../finance-core.js";
 import type {
+  BankAccount,
   Card,
   DailyTotal,
   Filters,
@@ -27,9 +28,10 @@ interface FinanceAPI {
     rows: Transaction[],
     filters: Partial<Filters> & { month?: string },
     cards?: Card[],
+    accounts?: BankAccount[],
   ): Transaction[];
   validateTransaction(row: Transaction): Transaction;
-  csv(rows: Transaction[], cards?: Card[]): string;
+  csv(rows: Transaction[], cards?: Card[], accounts?: BankAccount[]): string;
 }
 export const Finance = (globalThis as unknown as { Finance: FinanceAPI })
   .Finance;

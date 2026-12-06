@@ -2,14 +2,17 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { AppProvider } from "./context";
+import { AuthProvider, useAuth } from "./auth";
 import { LiquidWelcome } from "./components/shadcnspace/TextEffects";
 import type { Workbook } from "./types";
 import workbookUrl from "../data.json?url";
+import "lenis/dist/lenis.css";
 import "../space.css";
 import "./styles.css";
 import "./studio.css";
 import "./workbench.css";
 import "./controls.css";
+import "./settings.css";
 
 // Read-only initialization: migration never rewrites a user's saved ledger.
 try {
@@ -21,6 +24,7 @@ try {
   /* Leave unreadable storage unchanged. */
 }
 function Bootstrap() {
+  const { ready, storagePrefix } = useAuth();
   const [workbook, setWorkbook] = useState<Workbook | null>(null),
     [error, setError] = useState(""),
     [attempt, setAttempt] = useState(0);
@@ -65,8 +69,12 @@ function Bootstrap() {
         </button>
       </main>
     );
-  return workbook ? (
-    <AppProvider workbook={workbook}>
+  return workbook && ready ? (
+    <AppProvider
+      key={storagePrefix}
+      workbook={workbook}
+      storagePrefix={storagePrefix}
+    >
       <App />
     </AppProvider>
   ) : (
@@ -82,6 +90,8 @@ function WalletMark() {
 }
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Bootstrap />
+    <AuthProvider>
+      <Bootstrap />
+    </AuthProvider>
   </StrictMode>,
 );

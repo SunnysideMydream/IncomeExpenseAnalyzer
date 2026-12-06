@@ -1,6 +1,11 @@
 import type { CalendarFilter, Card, Transaction } from "../types";
-import { dueDateForMonth } from "./finance";
-import { monthDay, type Renewal } from "./recurring";
+import { dueDateForMonth, Finance } from "./finance";
+import {
+  addDays,
+  monthDay,
+  subscriptionCharge,
+  type Renewal,
+} from "./recurring";
 
 export type CalendarItem =
   | {
@@ -72,7 +77,7 @@ export function calendarItems(
         kind: "renewal",
         date,
         title: subscription.name,
-        amount: transaction?.expense ?? subscription.amount,
+        amount: transaction?.expense ?? subscriptionCharge(subscription),
         renewal,
       });
     }
@@ -101,3 +106,46 @@ export function calendarItems(
 
 export const monthRange = (month: string) =>
   [monthDay(month, 1), monthDay(month, 31)] as const;
+
+type PaymentEvent = Extract<CalendarItem, { kind: "renewal" | "card-due" }>;
+
+export function paymentTimeline(
+  start: string,
+  cards: Card[],
+  renewals: Renewal[],
+) {
+  const dates = Array.from({ length: 30 }, (_, index) => addDays(start, index));
+  const end = dates[29];
+  const months = new Set(dates.map((date) => date.slice(0, 7)));
+  const scheduled = renewals.filter(
+    (renewal) => renewal.status === "scheduled",
+  );
+  const byDay = new Map<string, PaymentEvent[]>();
+  let renewalTotal = 0;
+  let renewalCount = 0;
+  let cardCount = 0;
+
+  for (const month of months) {
+    for (const event of calendarItems(month, "all", [], cards, scheduled)) {
+      if (event.date < start || event.date > end) continue;
+      if (event.kind === "renewal") {
+        renewalTotal += event.amount;
+        renewalCount++;
+      } else if (event.kind === "card-due") {
+        cardCount++;
+      } else continue;
+      const events = byDay.get(event.date) || [];
+      events.push(event);
+      byDay.set(event.date, events);
+    }
+  }
+
+  return {
+    start,
+    end,
+    days: dates.map((date) => ({ date, events: byDay.get(date) || [] })),
+    renewalTotal: Finance.money(renewalTotal),
+    renewalCount,
+    cardCount,
+  };
+}

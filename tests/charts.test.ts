@@ -1,12 +1,97 @@
 import { describe, expect, it } from "vitest";
 import {
+  allocationChanges,
   allocations,
   flowPoints,
   mosaic,
   spendingPace,
 } from "../src/lib/charts";
 import { contrastInk } from "../src/lib/finance";
+import { recapData } from "../src/lib/recap";
 import type { Transaction } from "../src/types";
+
+describe("monthly category analysis and recap", () => {
+  it("keeps a named category distinct from unallocated spending across months", () => {
+    expect(
+      allocationChanges(
+        [
+          { name: "Unallocated spending", value: 4.1 },
+          {
+            name: "Unallocated spending (remainder)",
+            value: 9.21,
+            unallocated: true,
+          },
+        ],
+        [
+          { name: "Unallocated spending", value: 7.35, unallocated: true },
+          { name: "Gifts", value: 12.05 },
+        ],
+      ),
+    ).toEqual([
+      {
+        id: "category:Gifts",
+        name: "Gifts",
+        unallocated: false,
+        current: 0,
+        previous: 12.05,
+        difference: -12.05,
+      },
+      {
+        id: "category:Unallocated spending",
+        name: "Unallocated spending",
+        unallocated: false,
+        current: 4.1,
+        previous: 0,
+        difference: 4.1,
+      },
+      {
+        id: "unallocated",
+        name: "Unallocated spending (remainder)",
+        unallocated: true,
+        current: 9.21,
+        previous: 7.35,
+        difference: 1.86,
+      },
+    ]);
+  });
+
+  it("summarizes only recorded rows from the selected month in the recap", () => {
+    const sample: Transaction[] = [
+      {
+        id: "prev",
+        date: "2026-09-25",
+        expense: 900,
+        income: 0,
+        categories: { Food: 900 },
+      },
+      {
+        id: "this",
+        date: "2026-10-05",
+        expense: 120.05,
+        income: 45.05,
+        categories: { Food: 20 },
+        note: "Private note",
+      },
+    ];
+    expect(recapData(sample, "2026-10")).toEqual({
+      month: "2026-10",
+      income: 45.05,
+      expense: 120.05,
+      net: -75,
+      overallocated: false,
+      categories: [
+        { name: "Unallocated spending", value: 100.05, unallocated: true },
+        { name: "Food", value: 20 },
+      ],
+    });
+    expect(recapData(sample, "2026-11")).toMatchObject({
+      income: 0,
+      expense: 0,
+      net: 0,
+      categories: [],
+    });
+  });
+});
 const rows: Transaction[] = [
   {
     id: "salary",

@@ -1,0 +1,336 @@
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import {
+  ArrowDownToLine,
+  Bell,
+  Database,
+  Settings2,
+  Trash2,
+  Upload,
+  Volume2,
+} from "lucide-react";
+import { EMPTY_FILTERS, useApp } from "../context";
+import { AccountSettings } from "../components/AccountSettings";
+import { NumberField } from "../components/ui/number-field";
+import { saveBackup } from "../lib/files";
+import { Finance } from "../lib/finance";
+import { parseBackup } from "../lib/model";
+import { playSaveSound } from "../lib/sound";
+import {
+  DEFAULT_REMINDER_DAYS,
+  isReminderDays,
+  MAX_REMINDER_DAYS,
+} from "../lib/recurring";
+
+export default function Settings() {
+  const {
+    state,
+    model,
+    store,
+    open,
+    navigate,
+    setFilters,
+    setMonth,
+    setCardMonth,
+    setTxMode,
+    notify,
+  } = useApp();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const mounted = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  async function save() {
+    setSaving(true);
+    try {
+      if (await saveBackup(state)) notify("Backup saved.");
+    } catch (error) {
+      notify((error as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function load(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setLoading(true);
+    try {
+      if (file.size > 10 * 1024 * 1024)
+        throw Error("Backup is too large (10 MB maximum).");
+      const restored = parseBackup(await file.text());
+      if (!mounted.current) return;
+      if (
+        !window.confirm(
+          `Restore “${file.name}”? This replaces the open ledger in this browser. Save a backup first if you need a copy.`,
+        )
+      )
+        return;
+      store.restore(restored);
+      const month = Finance.localDate().slice(0, 7);
+      setMonth(month);
+      setCardMonth(month);
+      setFilters(EMPTY_FILTERS);
+      setTxMode("day");
+      navigate("overview");
+      notify("Backup restored.");
+    } catch (error) {
+      notify(`Could not load backup: ${(error as Error).message}`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="settings-layout">
+      <section
+        className="settings-panel settings-data"
+        data-scroll-reveal
+        data-page-enter="lead"
+        aria-labelledby="settings-data-title"
+      >
+        <div className="settings-panel-heading">
+          <span className="settings-icon">
+            <Database size={21} />
+          </span>
+          <div>
+            <h2 id="settings-data-title">Data & backups</h2>
+            <p>
+              {state.workspace.mode === "fresh"
+                ? "Personal ledger"
+                : "Workbook history + your entries"}
+            </p>
+          </div>
+        </div>
+        <dl className="settings-counts">
+          <div>
+            <dt>Transactions</dt>
+            <dd>{model.transactions.length.toLocaleString()}</dd>
+          </div>
+          <div>
+            <dt>Cards</dt>
+            <dd>{model.cards.length}</dd>
+          </div>
+          <div>
+            <dt>Subscriptions</dt>
+            <dd>{model.subscriptions.length}</dd>
+          </div>
+        </dl>
+        <p className="settings-copy">
+          Save a portable backup of this ledger or restore an existing Moneywise
+          backup.
+        </p>
+        <div className="settings-actions">
+          <button
+            type="button"
+            className="primary"
+            id="save-backup-button"
+            disabled={saving || loading}
+            onClick={() => void save()}
+          >
+            <ArrowDownToLine size={16} /> {saving ? "Saving…" : "Save data"}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            id="load-backup-button"
+            disabled={saving || loading}
+            onClick={() => fileInput.current?.click()}
+          >
+            <Upload size={16} /> {loading ? "Loading…" : "Load data"}
+          </button>
+        </div>
+        <input
+          ref={fileInput}
+          id="backup-file"
+          type="file"
+          accept=".js,application/javascript,text/javascript"
+          hidden
+          onChange={(event) => void load(event)}
+        />
+      </section>
+      <AccountSettings />
+      <section
+        className="settings-panel settings-preferences"
+        data-scroll-reveal
+        data-page-enter="item"
+        aria-labelledby="settings-preferences-title"
+      >
+        <div className="settings-panel-heading">
+          <span className="settings-icon">
+            <Settings2 size={21} />
+          </span>
+          <div>
+            <h2 id="settings-preferences-title">Workspace</h2>
+            <p>Appearance, feedback, and reminders</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => open({ kind: "preferences" })}
+        >
+          Workspace preferences
+        </button>
+        <SoundSetting />
+        <ReminderSetting />
+      </section>
+      <section
+        className="settings-panel settings-reset"
+        data-scroll-reveal
+        data-page-enter="item"
+        aria-labelledby="settings-reset-title"
+      >
+        <div className="settings-panel-heading">
+          <span className="settings-icon">
+            <Trash2 size={21} />
+          </span>
+          <div>
+            <h2 id="settings-reset-title">Start fresh</h2>
+            <p>Clear the open ledger from this browser.</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="secondary danger-button"
+          id="clear-data-button"
+          onClick={() => open({ kind: "clear" })}
+        >
+          Clear data
+        </button>
+      </section>
+    </div>
+  );
+}
+
+function SoundSetting() {
+  const { state, store } = useApp();
+  const enabled = Boolean(state.workspace.soundEffects);
+  const [message, setMessage] = useState("");
+
+  return (
+    <div className="settings-sound">
+      <div className="settings-sound-copy">
+        <Volume2 size={18} aria-hidden="true" />
+        <div>
+          <h3 id="sound-setting-label">Save sounds</h3>
+          <p>Play a short chime after saving a record.</p>
+        </div>
+      </div>
+      <div className="settings-sound-actions">
+        <button
+          type="button"
+          className="secondary"
+          onClick={async () =>
+            setMessage(
+              (await playSaveSound())
+                ? ""
+                : "Sound is unavailable in this browser.",
+            )
+          }
+        >
+          Preview sound
+        </button>
+        <button
+          type="button"
+          className="settings-sound-switch"
+          role="switch"
+          aria-labelledby="sound-setting-label"
+          aria-checked={enabled}
+          onClick={() => {
+            try {
+              store.commit({
+                workspace: {
+                  ...store.getSnapshot().workspace,
+                  soundEffects: !enabled,
+                },
+              });
+              setMessage("");
+            } catch (error) {
+              setMessage((error as Error).message);
+            }
+          }}
+        >
+          <span aria-hidden="true" />
+        </button>
+      </div>
+      {message && (
+        <p className="settings-sound-message" role="status">
+          {message}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ReminderSetting() {
+  const { state, store, notify } = useApp();
+  const saved =
+    state.workspace.subscriptionReminderDays ?? DEFAULT_REMINDER_DAYS;
+  const [days, setDays] = useState(String(saved));
+  const [error, setError] = useState("");
+  return (
+    <form
+      className="settings-reminder"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const value = Number(days);
+        if (days === "" || !isReminderDays(value)) {
+          setError(`Enter 0 to ${MAX_REMINDER_DAYS} days.`);
+          return;
+        }
+        try {
+          store.commit({
+            workspace: {
+              ...store.getSnapshot().workspace,
+              subscriptionReminderDays: value,
+            },
+          });
+          setError("");
+          notify("Default reminder saved.");
+        } catch (problem) {
+          setError((problem as Error).message);
+        }
+      }}
+      noValidate
+    >
+      <div className="field">
+        <label htmlFor="default-reminder-days">
+          <Bell size={15} /> Default subscription reminder
+        </label>
+        <div className="settings-reminder-control">
+          <NumberField
+            id="default-reminder-days"
+            label="default reminder days"
+            min={0}
+            max={MAX_REMINDER_DAYS}
+            value={days}
+            onChange={(value) => {
+              setDays(value);
+              setError("");
+            }}
+          />
+          <span>days before</span>
+          <button
+            type="submit"
+            className="secondary"
+            disabled={String(saved) === days}
+          >
+            Save reminder
+          </button>
+        </div>
+      </div>
+      {error && (
+        <p className="negative" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}

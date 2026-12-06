@@ -48,6 +48,7 @@ export function Select({
             sideOffset={7}
             collisionPadding={12}
             className="react-select-content"
+            data-lenis-prevent
           >
             <Primitive.ScrollUpButton className="react-select-scroll">
               <ChevronUp size={14} />

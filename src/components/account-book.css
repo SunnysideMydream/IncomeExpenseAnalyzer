@@ -1,0 +1,117 @@
+.account-book {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-content: space-between;
+  gap: 1.15rem;
+  min-width: 0;
+  min-height: 142px;
+  border-radius: 16px;
+  border: 1px solid rgb(255 255 255 / 16%);
+  padding: 1.1rem 1.2rem 1.1rem 1.45rem;
+  color: #fff;
+  background:
+    linear-gradient(124deg, rgb(9 11 23 / 56%), rgb(9 11 23 / 66%)),
+    linear-gradient(134deg, var(--book-start), var(--book-end));
+  box-shadow:
+    inset 6px 0 rgb(0 0 0 / 17%),
+    inset 7px 0 rgb(255 255 255 / 15%);
+}
+.account-book-bank {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+.account-book-bank > svg {
+  flex-shrink: 0;
+}
+.account-book-badge {
+  margin-inline-start: auto;
+  padding: 0.2rem 0.55rem;
+  border-radius: 7px;
+  border: 1px solid rgb(255 255 255 / 30%);
+  background: rgb(0 0 0 / 16%);
+  font-size: 0.72rem;
+}
+.account-book-name {
+  display: grid;
+  gap: 0.28rem;
+  overflow-wrap: anywhere;
+}
+.account-book-name strong {
+  font-size: clamp(1.2rem, 2vw, 1.6rem);
+  line-height: 1.1;
+}
+.account-book-name span {
+  font-size: 0.86rem;
+  letter-spacing: 0.1em;
+}
+.account-book-mark {
+  position: absolute;
+  z-index: -1;
+  inset: auto 2% -15% auto;
+  width: 135px;
+  height: 135px;
+  opacity: 0.13;
+  rotate: -12deg;
+  stroke-width: 1;
+}
+.accounts-toolbar-actions,
+.account-tile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+}
+.accounts-section {
+  margin-block: 1rem;
+}
+.accounts-section > h3 {
+  margin: 0 0 0.7rem;
+}
+.accounts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 324px), 1fr));
+  gap: 1rem;
+}
+.account-tile {
+  min-width: 0;
+  padding: 0.85rem;
+}
+.account-tile .account-book {
+  margin-bottom: 0.9rem;
+}
+.account-tile-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin: 0.85rem 0 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.account-tile-metrics div {
+  display: grid;
+  gap: 0.22rem;
+}
+.account-tile-metrics dt {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.account-tile-metrics dd {
+  margin: 0;
+  font-weight: 720;
+  font-size: clamp(0.85rem, 2vw, 1.12rem);
+  overflow-wrap: anywhere;
+}
+.account-tile-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+}
+.account-preview {
+  max-width: 390px;
+  margin: 0.85rem 0 1rem;
+}

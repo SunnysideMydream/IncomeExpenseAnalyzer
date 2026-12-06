@@ -16,11 +16,13 @@ const prefix = "/IncomeExpenseAnalyzer/"; // Also verify GitHub Pages subdirecto
 const types = {
   ".html": "text/html",
   ".js": "text/javascript",
+  ".mjs": "text/javascript",
   ".css": "text/css",
   ".json": "application/json",
   ".svg": "image/svg+xml",
   ".woff2": "font/woff2",
   ".png": "image/png",
+  ".webp": "image/webp",
 };
 const server = http.createServer((req, res) => {
   const uri = new URL(req.url, "http://localhost").pathname;
@@ -59,10 +61,12 @@ const views = [
   "overview",
   "transactions",
   "calendar",
+  "accounts",
   "cards",
   "subscriptions",
   "installments",
   "categories",
+  "settings",
 ];
 function fixture() {
   const rows = Array.from({ length: 24 }, (_, i) => ({
@@ -168,7 +172,23 @@ async function setup(data, options = {}) {
   page.setDefaultTimeout(12000);
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("dialog", (dialog) => dialog.accept());
-  await page.clock.setFixedTime(new Date("2026-10-21T05:00:00Z"));
+  // Shift the calendar date while keeping Motion and the browser on the same animation clock after reloads.
+  await page.addInitScript((fixtureTime) => {
+    const RealDate = Date;
+    const offset = fixtureTime - RealDate.now();
+    const now = () => RealDate.now() + offset;
+    window.Date = new Proxy(RealDate, {
+      apply() {
+        return new RealDate(now()).toString();
+      },
+      construct(target, args, newTarget) {
+        return Reflect.construct(target, args.length ? args : [now()], newTarget);
+      },
+      get(target, property, receiver) {
+        return property === "now" ? now : Reflect.get(target, property, receiver);
+      },
+    });
+  }, Date.parse("2026-10-21T05:00:00Z"));
   await page.goto(base);
   await page.locator("[data-page=overview]").waitFor();
   return { page, context };
@@ -215,6 +235,12 @@ async function close(page) {
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.locator(".modal-backdrop").waitFor({ state: "detached" });
 }
+async function closeDayPanel(page) {
+  await page
+    .getByRole("button", { name: "Close day details", exact: true })
+    .click();
+  await page.locator(".calendar-inspector").waitFor({ state: "detached" });
+}
 async function save(page) {
   await page.locator(".save-modal").click();
   await page.locator(".modal-backdrop").waitFor({ state: "detached" });
@@ -234,6 +260,7 @@ async function raw(page) {
   );
 }
 async function load(page, source) {
+  await nav(page, "settings");
   await page.locator("#backup-file").setInputFiles({
     name: "savedata.js",
     mimeType: "text/javascript",
@@ -283,7 +310,7 @@ async function screenshot(page, name) {
         assert.equal(await page.locator("[data-moneywise-react]").count(), 1);
         assert.match(
           await page
-            .locator(".overview-contours")
+            .locator(".overview-terrain")
             .evaluate((node) => getComputedStyle(node).backgroundImage),
           /radial-gradient/,
         );
@@ -607,6 +634,10 @@ async function screenshot(page, name) {
       async () => {
         await nav(page, "cards");
         const card = page.locator("[data-space-card=test-card]");
+        assert.doesNotMatch(
+          await card.locator(".wallet-front").innerText(),
+          /Everyday Violet|4812/,
+        );
         assert.equal(
           await card.locator(".space-card-back").evaluate((node) => node.inert),
           true,
@@ -652,9 +683,8 @@ async function screenshot(page, name) {
           0,
         );
         await stage.hover();
-        assert.equal(
-          await card.locator(".react-card-face").evaluate((node) => node.inert),
-          true,
+        await page.waitForFunction(
+          () => document.querySelector(".react-card-face")?.inert === true,
         );
         const activity = card.getByRole("button", {
           name: "View activity",
@@ -662,6 +692,14 @@ async function screenshot(page, name) {
         });
         await activity.waitFor();
         assert.equal(await card.getAttribute("data-back-settled"), "true");
+        assert.equal(
+          await card.locator(".wallet-back-identity strong").innerText(),
+          "Everyday Violet",
+        );
+        assert.equal(
+          await card.locator('.wallet-back-number [aria-hidden="true"]').innerText(),
+          "XXXX 4812",
+        );
         await page.mouse.move(3, 3);
         await page.waitForFunction(
           () => document.querySelector(".react-card-face")?.inert === false,
@@ -710,6 +748,21 @@ async function screenshot(page, name) {
           .click();
         await page.locator("#name").fill("Everyday Cash");
         await page.locator("#last4").fill("9876");
+        const previewSides = page.getByRole("group", { name: "Card preview side" });
+        assert.doesNotMatch(
+          await page.locator("#card-preview").innerText(),
+          /Everyday Cash|9876/,
+        );
+        await previewSides.getByRole("button", { name: "Back", exact: true }).click();
+        assert.equal(
+          await page.locator("#card-preview-back .wallet-back-identity strong").innerText(),
+          "Everyday Cash",
+        );
+        assert.equal(
+          await page.locator('#card-preview-back .wallet-back-number [aria-hidden="true"]').innerText(),
+          "XXXX 9876",
+        );
+        await previewSides.getByRole("button", { name: "Front", exact: true }).click();
         for (const [label, network] of [
           ["Mastercard", "mastercard"],
           ["UnionPay", "unionpay"],
@@ -725,6 +778,8 @@ async function screenshot(page, name) {
           await page.locator('.react-modal input[type="color"]').count(),
           0,
         );
+        assert.equal(await page.locator("#statement-day").inputValue(), "");
+        await page.locator("#statement-day").fill("25");
         await page.locator("#due").fill("31");
         await page.locator("#card-color-hex").fill("#abc");
         await page.locator("#card-color-hex").blur();
@@ -739,6 +794,7 @@ async function screenshot(page, name) {
           (card) => card.name === "Everyday Cash",
         );
         assert.equal(cash.kind, "cash");
+        assert.equal(cash.statementDay, 25);
         assert.equal(cash.network, "visa");
         assert.equal(cash.color, "#AABBCC");
         assert.equal(cash.color2, "#123456");
@@ -750,13 +806,29 @@ async function screenshot(page, name) {
           .getByRole("button", { name: "Edit Everyday Cash", exact: true })
           .click();
         assert.equal(await page.locator("#card-network").innerText(), "Visa");
+        assert.equal(await page.locator("#statement-day").inputValue(), "25");
         await page.locator("#name").fill("Cash Polygon");
         await save(page);
+        assert.match(
+          await page.locator(`#wallet-${cash.id} .space-card-back-meta`).innerText(),
+          /Closing day 25/,
+        );
+        await choose(page, "Card", "Cash Polygon");
+        assert.equal(await page.locator("#simulate-closing-day").inputValue(), "25");
+        assert.equal(await page.locator("#simulate-due-day").inputValue(), "31");
+        await page.locator("#statement-purchase").fill("2026-10-25");
+        await page.locator("#statement-posted").fill("2026-10-26");
+        const result = page.locator(".statement-result");
+        assert.match(await result.innerText(), /After cutoff/);
+        assert.equal(
+          await result.locator("time").getAttribute("datetime"),
+          "2026-11-30",
+        );
         await screenshot(page, "cards-light");
       },
     );
     await run(
-      "Card calendar drawer, date-specific quick add and short-month due dates",
+      "Card calendar day panel, date-specific quick add and short-month due dates",
       async () => {
         await page
           .getByRole("button", { name: "Open card calendar", exact: true })
@@ -770,7 +842,7 @@ async function screenshot(page, name) {
           "true",
         );
         const day = page.locator('.planner-day[data-date="2026-10-21"]');
-        const drawer = page.locator(".calendar-drawer");
+        const drawer = page.locator(".calendar-inspector");
         await day.click();
         await drawer
           .getByRole("heading", { name: "Everyday Violet" })
@@ -801,7 +873,10 @@ async function screenshot(page, name) {
         await choose(page, "Calendar month", "February 2027");
         assert.match(
           await page
-            .locator('.planner-day[data-date="2027-02-28"]')
+            .locator(".planner-cell")
+            .filter({
+              has: page.locator('.planner-day[data-date="2027-02-28"]'),
+            })
             .innerText(),
           /Cash Polygon due/,
         );
@@ -963,7 +1038,7 @@ async function screenshot(page, name) {
       },
     );
     await run(
-      "All seven pages work at 390/768 px, themed dialogs, centered icons and sticky topbar",
+      "All nine pages work at 390/768 px, themed settings, centered icons and sticky topbar",
       async () => {
         for (const width of [390, 768]) {
           await page.setViewportSize({ width, height: 844 });
@@ -980,15 +1055,16 @@ async function screenshot(page, name) {
           await nav(page, "overview");
         }
         await page.setViewportSize({ width: 390, height: 844 });
-        await page
-          .getByRole("button", { name: "Data & settings", exact: true })
-          .last()
-          .click();
+        await nav(page, "settings");
         const bg = await page
-          .getByRole("dialog")
+          .locator(".settings-data")
           .evaluate((node) => getComputedStyle(node).backgroundColor);
         assert.notEqual(bg, "rgb(255, 255, 255)");
-        await close(page);
+        assert.equal(
+          await page.locator(".space-header #save-backup-button").count(),
+          0,
+        );
+        await nav(page, "overview");
         const centered = await page.locator(".mode-thumb").evaluate((node) => {
           const a = node.getBoundingClientRect(),
             b = node.querySelector(".mode-moon").getBoundingClientRect();
@@ -1013,6 +1089,7 @@ async function screenshot(page, name) {
     await run(
       "Backup download contains existing keys plus subscriptions and restores after confirmed fresh reset",
       async () => {
+        await nav(page, "settings");
         const download = page.waitForEvent("download");
         await page.locator("#save-backup-button").click();
         savedSource = fs.readFileSync(await (await download).path(), "utf8");
@@ -1396,6 +1473,22 @@ async function screenshot(page, name) {
               false,
               `Rich ${view} overflows ${width}px`,
             );
+            if (view === "subscriptions") {
+              assert.equal(
+                await p
+                  .locator(".subscription-library > .react-segmented")
+                  .evaluate((group) => {
+                    const bounds = group.getBoundingClientRect();
+                    return [...group.querySelectorAll("button")].every(
+                      (button) =>
+                        button.getBoundingClientRect().right <=
+                        bounds.right + 1,
+                    );
+                  }),
+                true,
+                `Subscription status filters fit at ${width}px`,
+              );
+            }
           }
         }
         assert.deepEqual(await raw(p), before);
@@ -1457,7 +1550,7 @@ async function screenshot(page, name) {
       },
     );
     await run(
-      "Calendar drawer totals, keyboard navigation, agenda, reload and Back preserve the ledger",
+      "Inline calendar totals, keyboard navigation, agenda, reload and Back preserve the ledger",
       async () => {
         const isolated = await setup(fixture()),
           p = isolated.page,
@@ -1486,8 +1579,21 @@ async function screenshot(page, name) {
           /October 22/,
         );
         await p.keyboard.press("Enter");
-        const drawer = p.locator(".calendar-drawer");
+        const drawer = p.locator(".calendar-inspector");
         await drawer.getByRole("heading", { name: /October 22/ }).waitFor();
+        assert.equal(await p.getByRole("dialog").count(), 0);
+        await p.waitForFunction(() => {
+          const calendar = document
+            .querySelector(".planner-main")
+            .getBoundingClientRect();
+          const panel = document
+            .querySelector(".calendar-inspector")
+            .getBoundingClientRect();
+          return (
+            panel.left >= calendar.right &&
+            Math.abs(panel.top - calendar.top) < 2
+          );
+        });
         assert.deepEqual(
           await drawer.locator(".drawer-totals dd").allTextContents(),
           ["฿121.00", "฿0.00", "−฿121.00"],
@@ -1514,11 +1620,12 @@ async function screenshot(page, name) {
         await p.keyboard.press("Tab");
         assert.equal(
           await p.evaluate(
-            () => !!document.activeElement?.closest(".calendar-drawer"),
+            () => !!document.activeElement?.closest(".calendar-inspector"),
           ),
-          true,
+          false,
         );
-        await screenshot(p, "fluid-calendar-drawer");
+        await screenshot(p, "calendar-inline-details");
+        await drawer.getByRole("button", { name: "Close day details" }).focus();
         await p.keyboard.press("Escape");
         await drawer.waitFor({ state: "detached" });
         await p.waitForFunction(
@@ -1535,7 +1642,7 @@ async function screenshot(page, name) {
           await drawer.locator(".drawer-totals dd").nth(1).innerText(),
           "฿30,000.00",
         );
-        await close(p);
+        await closeDayPanel(p);
         await p.getByRole("button", { name: "Month", exact: true }).click();
         await grid.waitFor();
         await screenshot(p, "workbench-calendar");
@@ -1555,13 +1662,16 @@ async function screenshot(page, name) {
           .waitFor();
         await p.waitForFunction(() => {
           const bounds = document
-            .querySelector(".calendar-drawer")
+            .querySelector(".calendar-inspector")
             ?.getBoundingClientRect();
           return (
             bounds &&
             bounds.left >= 0 &&
             bounds.right <= innerWidth &&
-            bounds.bottom <= innerHeight
+            bounds.top >=
+              document.querySelector(".planner-main").getBoundingClientRect()
+                .bottom &&
+            document.documentElement.scrollWidth === innerWidth
           );
         });
         const footerButtons = await footer.getByRole("button").all();
@@ -1569,8 +1679,8 @@ async function screenshot(page, name) {
           footerButtons.map((button) => button.boundingBox()),
         );
         assert.ok(expense.x + expense.width <= subscription.x);
-        await screenshot(p, "fluid-calendar-drawer-mobile");
-        await close(p);
+        await screenshot(p, "calendar-inline-details-mobile");
+        await closeDayPanel(p);
         assert.deepEqual(await raw(p), before);
         await isolated.context.close();
       },
@@ -1666,8 +1776,20 @@ async function screenshot(page, name) {
         await choose(p, "Calendar month", "November 2026");
         await p.locator('.planner-day[data-date="2026-11-21"]').click();
         await p
-          .locator('.calendar-drawer [data-event-kind="renewal"]')
+          .locator('.calendar-inspector [data-event-kind="renewal"]')
           .getByText("Skipped renewal")
+          .click();
+        await p
+          .getByRole("heading", { name: "Edit subscription", exact: true })
+          .waitFor();
+        assert.equal(
+          await p.locator("#subscription-name").inputValue(),
+          "Studio Music",
+        );
+        await close(p);
+        await p
+          .locator(".calendar-inspector")
+          .getByRole("button", { name: "Review charge", exact: true })
           .click();
         await p
           .getByRole("button", { name: "Restore renewal", exact: true })
@@ -1684,7 +1806,9 @@ async function screenshot(page, name) {
         await p
           .getByRole("button", { name: "Edit Studio Music", exact: true })
           .click();
-        await choose(p, "Tracking status", "Paused");
+        await p
+          .getByRole("switch", { name: "Active", exact: true })
+          .press("Space");
         await save(p);
         await p
           .getByRole("group", { name: "Subscription status filter" })
@@ -2038,7 +2162,7 @@ async function screenshot(page, name) {
       },
     );
     await run(
-      "Website icons stay local after lookup and carry through Calendar and search",
+      "Website icons stay local after lookup and carry through Calendar, the timeline, and search",
       async () => {
         const isolated = await setup(fixture()),
           p = isolated.page,
@@ -2106,9 +2230,13 @@ async function screenshot(page, name) {
           .waitFor();
         await nav(p, "calendar");
         const date = p.locator('.planner-day[data-date="2026-10-21"]');
-        await date.locator("[data-icon-host='youtube.com']").waitFor();
+        await p
+          .locator(".planner-cell")
+          .filter({ has: date })
+          .locator("[data-icon-host='youtube.com']")
+          .waitFor();
         await date.click();
-        const drawer = p.locator(".calendar-drawer");
+        const drawer = p.locator(".calendar-inspector");
         await drawer
           .locator(".planner-plans [data-icon-host='youtube.com']")
           .waitFor();
@@ -2118,15 +2246,15 @@ async function screenshot(page, name) {
         await drawer
           .locator(".planner-event-icon [data-icon-host='youtube.com']")
           .waitFor();
-        await close(p);
+        await closeDayPanel(p);
         await nav(p, "overview");
-        await p
-          .locator(".forecast-event [data-icon-host='youtube.com']")
-          .waitFor();
+        const timelineIcon = p
+          .getByRole("region", { name: "Next 30 days", exact: true })
+          .getByRole("button", { name: /Video membership/ })
+          .locator("[data-icon-host='youtube.com']");
+        await timelineIcon.waitFor();
         await p.reload();
-        await p
-          .locator(".forecast-event [data-icon-host='youtube.com']")
-          .waitFor();
+        await timelineIcon.waitFor();
         await p.keyboard.press("Control+k");
         await p.locator("#space-command-query").fill("youtube.com");
         assert.equal(
@@ -2314,10 +2442,1232 @@ async function screenshot(page, name) {
         }
       },
     );
+    await run(
+      "All four record types delete through editors while transaction history stays intact",
+      async () => {
+        const data = fixture();
+        data["mw-workspace"].pinnedPlans = ["plan-test"];
+        data["mw-subscriptions"] = [
+          {
+            id: "sub-shared",
+            name: "Studio subscription",
+            amount: 100,
+            cadence: "monthly",
+            startDate: "2026-10-21",
+            status: "active",
+            card: "test-card",
+            category: "Food",
+          },
+        ];
+        data["mw-tx"][20].renewal = {
+          subscriptionId: "sub-shared",
+          scheduledFor: "2026-10-21",
+        };
+        const { page: p, context: isolated } = await setup(data, {
+          viewport: { width: 390, height: 760 },
+        });
+        try {
+          for (const [view, edit, label] of [
+            ["installments", "Edit", "Delete installment plan"],
+            [
+              "subscriptions",
+              "Edit Studio subscription",
+              "Delete subscription",
+            ],
+            ["categories", "Edit Food", "Delete category"],
+            ["cards", "Edit Everyday Violet", "Delete card"],
+          ]) {
+            await nav(p, view);
+            await p.getByRole("button", { name: edit, exact: true }).click();
+            const remove = p.getByRole("button", { name: label, exact: true });
+            await remove.click();
+            await p
+              .getByRole("button", { name: "Keep record", exact: true })
+              .click();
+            await remove.click();
+            await remove.click();
+            await p.locator(".modal-backdrop").waitFor({ state: "detached" });
+          }
+          assert.deepEqual(await stored(p, "mw-plans"), []);
+          assert.deepEqual(await stored(p, "mw-cards"), []);
+          assert.deepEqual(await stored(p, "mw-subscriptions"), []);
+          assert.deepEqual((await stored(p, "mw-workspace")).pinnedPlans, []);
+          const expected = structuredClone(data["mw-tx"]);
+          delete expected[20].renewal;
+          assert.deepEqual(await stored(p, "mw-tx"), expected);
+          await p.reload();
+          await p.locator("[data-page=cards]").waitFor();
+          assert.equal(await p.locator(".react-wallet").count(), 0);
+          await nav(p, "categories");
+          assert.equal(
+            await p
+              .getByRole("button", { name: "Edit Food", exact: true })
+              .count(),
+            0,
+          );
+          await nav(p, "transactions");
+          await choose(p, "Filter payment", "Everyday Violet");
+          assert.match(
+            await p.locator(".ledger-totals").innerText(),
+            /2,676\.00/,
+          );
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "Statement simulator uses saved card days, the cutoff and optional posting date",
+      async () => {
+        const { page: p, context: isolated } = await setup(fixture());
+        try {
+          await nav(p, "cards");
+          await p
+            .getByRole("button", { name: "Edit Everyday Violet", exact: true })
+            .click();
+          await p.locator("#statement-day").fill("1");
+          await p.locator("#due").fill("5");
+          await choose(p, "Card finish", "Contour lines");
+          assert.equal(
+            await p
+              .locator('#card-preview .wallet-material[data-finish="contour"]')
+              .count(),
+            1,
+          );
+          await save(p);
+          await p.reload();
+          await p.locator("[data-page=cards]").waitFor();
+          const card = p.locator(".react-wallet");
+          assert.equal((await card.boundingBox()).width <= 352, true);
+          const before = await raw(p);
+          await p
+            .getByRole("button", { name: "Simulate purchase", exact: true })
+            .click();
+          assert.equal(
+            await p.locator("#simulate-closing-day").inputValue(),
+            "1",
+          );
+          assert.equal(await p.locator("#simulate-due-day").inputValue(), "5");
+          const result = p.locator(".statement-result");
+          await p.locator("#statement-purchase").fill("2026-10-01");
+          assert.equal(
+            await result.locator("time").getAttribute("datetime"),
+            "2026-10-05",
+          );
+          assert.match(await result.innerText(), /Within cutoff/);
+          await p.locator("#statement-posted").fill("2026-10-02");
+          assert.equal(
+            await result.locator("time").getAttribute("datetime"),
+            "2026-11-05",
+          );
+          assert.match(await result.innerText(), /After cutoff/);
+          await screenshot(p, "statement-simulator");
+          assert.deepEqual(await raw(p), before);
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "Subscription options drive forecasts and Calendar links open the correct editor",
+      async () => {
+        const { page: p, context: isolated } = await setup(fixture());
+        try {
+          await nav(p, "settings");
+          await p.locator("#default-reminder-days").fill("7");
+          await p
+            .getByRole("button", { name: "Save reminder", exact: true })
+            .click();
+          await nav(p, "subscriptions");
+          await p
+            .getByRole("button", { name: "Add subscription", exact: true })
+            .click();
+          await p.locator("#subscription-name").fill("Shared Studio");
+          await p.locator("#subscription-amount").fill("1200");
+          await p
+            .getByRole("switch", { name: "Free trial", exact: true })
+            .press("Space");
+          await p.locator("#subscription-date").fill("2026-10-25");
+          await p
+            .getByRole("switch", { name: "Split with others", exact: true })
+            .press("Space");
+          await p.locator("#subscription-split").fill("3");
+          await p
+            .getByRole("switch", { name: "Has an end", exact: true })
+            .press("Space");
+          await p.locator("#subscription-end").fill("2026-11-01");
+          await p
+            .getByRole("switch", { name: "Notes", exact: true })
+            .press("Space");
+          await p.locator("#subscription-note").fill("Shared household bill");
+          assert.match(
+            await p
+              .getByRole("combobox", { name: "Reminder timing" })
+              .innerText(),
+            /7 days before/,
+          );
+          await save(p);
+          const subscription = (await stored(p, "mw-subscriptions"))[0];
+          assert.deepEqual(
+            [
+              subscription.trial,
+              subscription.splitCount,
+              subscription.endDate,
+              subscription.note,
+            ],
+            [true, 3, "2026-11-01", "Shared household bill"],
+          );
+          assert.equal(
+            await p.locator(".subscription-next time").getAttribute("datetime"),
+            "2026-10-25",
+          );
+          assert.match(
+            await p.locator(".subscription-cost").innerText(),
+            /400\.00/,
+          );
+          await p
+            .getByRole("button", {
+              name: "View payment reminders",
+              exact: true,
+            })
+            .click();
+          assert.match(
+            await p.getByRole("dialog").innerText(),
+            /Shared Studio/,
+          );
+          await close(p);
+          await nav(p, "calendar");
+          await p
+            .getByRole("button", {
+              name: "Edit Shared Studio subscription",
+              exact: true,
+            })
+            .click();
+          assert.equal(
+            await p.locator("#subscription-name").inputValue(),
+            "Shared Studio",
+          );
+          await p
+            .getByRole("switch", {
+              name: "Remind me about this item",
+              exact: true,
+            })
+            .press("Space");
+          await save(p);
+          await p.getByRole("button", { name: "Agenda", exact: true }).click();
+          await p
+            .locator('.planner-agenda [data-event-kind="renewal"]')
+            .filter({ hasText: "Shared Studio" })
+            .click();
+          assert.equal(
+            await p.locator("#subscription-split").inputValue(),
+            "3",
+          );
+          await close(p);
+          await choose(p, "Calendar month", "November 2026");
+          assert.equal(
+            await p
+              .locator('.planner-agenda [data-event-kind="renewal"]')
+              .count(),
+            0,
+          );
+          assert.equal(
+            (await stored(p, "mw-subscriptions"))[0].reminderDays,
+            null,
+          );
+          assert.deepEqual(await stored(p, "mw-tx"), fixture()["mw-tx"]);
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "Category Compare shows exact month changes and opens the matching ledger month",
+      async () => {
+        const data = fixture();
+        data["mw-tx"].push(
+          {
+            id: "previous-food",
+            date: "2026-09-02",
+            expense: 4000.5,
+            income: 0,
+            categories: { Food: 4000.5 },
+            category: "Food",
+            note: "September food",
+          },
+          {
+            id: "previous-gift",
+            date: "2026-09-05",
+            expense: 51.25,
+            income: 0,
+            categories: { Gifts: 51.25 },
+            category: "Gifts",
+            note: "September gift",
+          },
+        );
+        const { page: p, context: isolated } = await setup(data, {
+          viewport: { width: 320, height: 875 },
+        });
+        try {
+          await p.getByRole("button", { name: "Compare", exact: true }).click();
+          const change = p.getByRole("button", {
+            name: "Food: −฿1,324.50 change",
+          });
+          await change.waitFor();
+          assert.equal(await change.getAttribute("aria-pressed"), "true");
+          assert.equal(
+            await change.locator("[data-direction=less]").count(),
+            1,
+          );
+          assert.match(
+            await p.locator(".category-change-detail").innerText(),
+            /4,000\.50[\s\S]+2,676\.00/,
+          );
+          assert.equal(
+            await p.evaluate(() => document.documentElement.scrollWidth),
+            320,
+          );
+          await p
+            .getByRole("button", { name: "Gifts: −฿51.25 change" })
+            .click();
+          await p.getByRole("button", { name: "View September 2026" }).click();
+          await p.locator("[data-page=transactions]").waitFor();
+          assert.match(
+            await p
+              .getByRole("combobox", { name: "Transaction month" })
+              .innerText(),
+            /September 2026/,
+          );
+          assert.match(
+            await p.locator("[data-page=transactions]").innerText(),
+            /51\.25/,
+          );
+          assert.deepEqual(await raw(p), pack(data));
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "Monthly recap opens from search and exports a local 1200 by 1080 PNG",
+      async () => {
+        const initial = fixture();
+        const { page: p, context: isolated } = await setup(initial, {
+          viewport: { width: 390, height: 840 },
+          reducedMotion: "reduce",
+        });
+        try {
+          assert.equal(await p.locator(".overview-sculpture").count(), 0);
+          await p.getByRole("button", { name: "Search your finances" }).click();
+          await p.locator("#space-command-query").fill("monthly recap");
+          await p.getByRole("option", { name: "Monthly recap" }).click();
+          const recap = p.getByRole("region", {
+            name: "October 2026 recap preview",
+          });
+          assert.match(
+            await recap.innerText(),
+            /27,324\.00[\s\S]+30,000\.00[\s\S]+2,676\.00/,
+          );
+          assert.doesNotMatch(await recap.innerText(), /Everyday meal/);
+          const pending = p.waitForEvent("download");
+          await p.getByRole("button", { name: "Download PNG" }).click();
+          const downloaded = await pending;
+          assert.equal(
+            downloaded.suggestedFilename(),
+            "moneywise-recap-2026-10.png",
+          );
+          const png = fs.readFileSync(await downloaded.path());
+          assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+          assert.equal(png.readUInt32BE(16), 1200);
+          assert.equal(png.readUInt32BE(20), 1080);
+          await p.keyboard.press("Escape");
+          await p.getByRole("dialog").waitFor({ state: "hidden" });
+          assert.deepEqual(await raw(p), pack(initial));
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "Save sounds are opt-in and only play after a record saves",
+      async () => {
+        const { page: p, context: isolated } = await setup(fixture());
+        try {
+          await p.addInitScript(() => {
+            window.AudioContext = class {
+              state = "running";
+              destination = {};
+              get currentTime() {
+                return performance.now() / 1000;
+              }
+              createGain() {
+                return {
+                  gain: {
+                    setValueAtTime() {},
+                    exponentialRampToValueAtTime() {},
+                  },
+                  connect() {},
+                  disconnect() {},
+                };
+              }
+              createOscillator() {
+                return {
+                  frequency: {},
+                  connect(gain) {
+                    return gain;
+                  },
+                  disconnect() {},
+                  stop() {},
+                  start() {
+                    sessionStorage.setItem(
+                      "test-tones",
+                      String(Number(sessionStorage.getItem("test-tones")) + 1),
+                    );
+                  },
+                };
+              }
+            };
+          });
+          await p.reload();
+          await nav(p, "settings");
+          const toggle = p.getByRole("switch", { name: "Save sounds" });
+          assert.equal(await toggle.getAttribute("aria-checked"), "false");
+          await toggle.click();
+          assert.equal((await stored(p, "mw-workspace")).soundEffects, true);
+          const played = () =>
+            p.evaluate(() => Number(sessionStorage.getItem("test-tones")));
+          assert.equal(await played(), 0);
+          await nav(p, "overview");
+          await p
+            .getByRole("button", { name: "Add transaction", exact: true })
+            .click();
+          await p.locator(".save-modal").click();
+          await p
+            .locator(".modal-error")
+            .filter({ hasText: /amount/i })
+            .waitFor();
+          assert.equal(await played(), 0);
+          await p.locator("#amount").fill("80.25");
+          await save(p);
+          assert.equal(await played(), 2);
+          await nav(p, "settings");
+          assert.equal(await toggle.getAttribute("aria-checked"), "true");
+          await toggle.click();
+          await nav(p, "overview");
+          await p
+            .getByRole("button", { name: "Add transaction", exact: true })
+            .click();
+          await p.locator("#amount").fill("81.75");
+          await save(p);
+          assert.equal(await played(), 2);
+          await nav(p, "settings");
+          await p.getByRole("button", { name: "Preview sound" }).click();
+          assert.equal(await played(), 4);
+          assert.equal(await toggle.getAttribute("aria-checked"), "false");
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "GSAP swipes in both directions and stages the arrival of all nine pages",
+      async () => {
+        const { page: p, context: isolated } = await setup(fixture(), {
+          viewport: { width: 320, height: 850 },
+        });
+        try {
+          await p
+            .locator("[data-page-arriving]")
+            .waitFor({ state: "detached" });
+          for (const next of [...views.slice(1), "overview"]) {
+            const direction = next === "overview" ? -1 : 1;
+            const observed = await p.evaluate(
+              ({ next, direction }) =>
+                new Promise((resolve) => {
+                  const data = {
+                    left: false,
+                    arrived: false,
+                    rose: false,
+                    staggered: false,
+                    inert: true,
+                    overflow: false,
+                    copies: 0,
+                  };
+                  const shift = (node, axis) => {
+                    if (!node) return 0;
+                    const matrix = new DOMMatrixReadOnly(
+                      getComputedStyle(node).transform,
+                    );
+                    return axis === "x" ? matrix.m41 : matrix.m42;
+                  };
+                  // GSAP can finish the outgoing transform and replace the
+                  // surface between two animation-frame samples.
+                  const surface = document.querySelector(".page-surface");
+                  const exitObserver = new MutationObserver(() => {
+                    if (!surface.hasAttribute("data-page-leaving")) return;
+                    const transform = new DOMMatrixReadOnly(surface.style.transform || "none");
+                    data.left ||= transform.m41 * direction < -6;
+                    data.inert &&= surface.inert;
+                  });
+                  exitObserver.observe(surface, { attributeFilter: ["style"] });
+                  const start = performance.now();
+                  function sample() {
+                    const outgoing = document.querySelector(
+                      "[data-page-leaving]",
+                    );
+                    const incoming = document
+                      .querySelector(`[data-page="${next}"]`)
+                      ?.closest(".page-arrival");
+                    const items = incoming?.querySelectorAll(
+                      '[data-page-enter="item"]',
+                    );
+                    data.left ||= shift(outgoing, "x") * direction < -6;
+                    data.arrived ||= shift(incoming, "x") * direction > 6;
+                    data.rose ||= shift(items?.[0], "y") > 6;
+                    data.staggered ||=
+                      Math.abs(
+                        shift(items?.[0], "y") - shift(items?.[1], "y"),
+                      ) > 3;
+                    if (outgoing) data.inert &&= outgoing.inert;
+                    data.overflow ||=
+                      document.documentElement.scrollWidth > innerWidth;
+                    data.copies = Math.max(
+                      data.copies,
+                      document.querySelectorAll("[data-page]").length,
+                    );
+                    if (
+                      (incoming &&
+                        data.arrived &&
+                        !incoming.hasAttribute("data-page-arriving")) ||
+                      performance.now() - start > 2200
+                    ) {
+                      exitObserver.disconnect();
+                      resolve(data);
+                    } else requestAnimationFrame(sample);
+                  }
+                  document
+                    .querySelector(`.nav-item[data-view="${next}"]`)
+                    .click();
+                  requestAnimationFrame(sample);
+                }),
+              { next, direction },
+            );
+            assert.ok(
+              observed.left && observed.arrived && observed.rose,
+              `${next}: ${JSON.stringify(observed)}`,
+            );
+            assert.ok(observed.inert && !observed.overflow);
+            assert.equal(observed.copies, 1);
+            if (next === "calendar")
+              assert.ok(
+                observed.staggered,
+                "Calendar weeks should rise in sequence",
+              );
+          }
+
+          // A swipe already in progress can reverse to the original page.
+          await p.evaluate(
+            () =>
+              new Promise((resolve, reject) => {
+                const to = (view) =>
+                  document
+                    .querySelector(`.nav-item[data-view="${view}"]`)
+                    .click();
+                const start = performance.now();
+                to("calendar");
+                function reverse() {
+                  const outgoing = document.querySelector(
+                    "[data-page-leaving]",
+                  );
+                  if (
+                    outgoing?.style.transform &&
+                    outgoing.style.transform !== "translate(0, 0)"
+                  ) {
+                    to("overview");
+                    resolve();
+                  } else if (performance.now() - start > 1000)
+                    reject(Error("The outgoing page never moved"));
+                  else requestAnimationFrame(reverse);
+                }
+                requestAnimationFrame(reverse);
+              }),
+          );
+          await p
+            .locator("[data-page-settling], [data-page-leaving]")
+            .waitFor({ state: "detached" });
+          assert.equal(await p.locator("[data-page=overview]").count(), 1);
+          assert.equal(
+            await p
+              .locator(".page-surface")
+              .evaluate((node) => node.style.transform),
+            "",
+          );
+          await p.emulateMedia({ reducedMotion: "reduce" });
+          await p.waitForFunction(
+            () => document.body.dataset.motion === "reduced",
+          );
+          await nav(p, "calendar");
+          assert.equal(
+            await p
+              .locator("[data-page-arriving], [data-page-leaving]")
+              .count(),
+            0,
+          );
+          assert.deepEqual(await raw(p), pack(fixture()));
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "Overview chapters follow native scrolling and land below the sticky controls",
+      async () => {
+        const data = fixture();
+        const { page: p, context: isolated } = await setup(data);
+        try {
+          const terrain = p.locator(
+            ".overview-terrain-canvas[data-drawn=true]",
+          );
+          await terrain.waitFor({ state: "attached" });
+          await p
+            .locator("[data-page-arriving]")
+            .waitFor({ state: "detached" });
+          const nav = p.getByRole("navigation", { name: "Overview sections" });
+          const current = nav.locator('[aria-current="location"]');
+          assert.match(await current.innerText(), /Cash flow/);
+          await p.getByRole("region", { name: "Cash flow preview" }).waitFor();
+
+          await p.locator("#overview-spending-chapter").evaluate((node) => {
+            scrollTo({
+              top: node.getBoundingClientRect().top + scrollY - 92,
+              behavior: "instant",
+            });
+          });
+          await p.getByRole("region", { name: "Spending preview" }).waitFor();
+          assert.match(await current.innerText(), /Spending/);
+          assert.match(
+            await p
+              .getByRole("region", { name: "Spending preview" })
+              .innerText(),
+            /Food\s+100\.0%/,
+          );
+          const pinnedTop = (await nav.boundingBox()).y;
+
+          await nav
+            .getByRole("button", { name: "Activity", exact: true })
+            .press("Enter");
+          await p.getByRole("region", { name: "Activity preview" }).waitFor();
+          assert.match(await current.innerText(), /Activity/);
+          assert.equal(
+            await p.evaluate(() => document.activeElement.id),
+            "overview-activity",
+          );
+          assert.ok(Math.abs((await nav.boundingBox()).y - pinnedTop) < 2);
+
+          await p.setViewportSize({ width: 320, height: 850 });
+          await p.emulateMedia({ reducedMotion: "reduce" });
+          await p.waitForFunction(
+            () => document.body.dataset.motion === "reduced",
+          );
+          await nav
+            .getByRole("button", { name: "Spending", exact: true })
+            .press("Enter");
+          await current.filter({ hasText: "Spending" }).waitFor();
+          assert.match(await current.innerText(), /Spending/);
+          const section = await p
+            .getByRole("region", { name: "Spending report" })
+            .boundingBox();
+          const bar = await nav.boundingBox();
+          assert.ok(
+            section.y >= bar.y + bar.height,
+            "the chapter starts after the navigation bar",
+          );
+          assert.equal(
+            await p.evaluate(() => document.documentElement.scrollWidth),
+            320,
+          );
+          assert.equal(
+            await terrain.evaluate((node) => getComputedStyle(node).transform),
+            "none",
+          );
+          assert.deepEqual(await raw(p), pack(data));
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "Lenis eases wheel input, gives Welcome native scrolling, and respects reduced motion",
+      async () => {
+        const data = fixture();
+        const { page: p, context: isolated } = await setup(data, {
+          viewport: { width: 1440, height: 820 },
+        });
+        try {
+          await p
+            .locator("[data-page-arriving]")
+            .waitFor({ state: "detached" });
+          await p.locator("html.lenis").waitFor({ state: "attached" });
+          await p.bringToFront();
+          await p.evaluate(async () => {
+            await document.fonts.ready;
+          });
+          const hero = await p.locator(".overview-spread").boundingBox();
+          assert.ok(hero);
+          await p.evaluate(() => {
+            const scroll = { samples: [], intercepted: false };
+            window.moneywiseScrollTest = scroll;
+            window.addEventListener(
+              "scroll",
+              () => scroll.samples.push(window.scrollY),
+              { passive: true },
+            );
+            window.addEventListener(
+              "wheel",
+              (event) => {
+                requestAnimationFrame(() => {
+                  scroll.intercepted = event.defaultPrevented;
+                });
+              },
+              { once: true, passive: true },
+            );
+          });
+          await p.mouse.move(hero.x + hero.width / 2, hero.y + hero.height / 3);
+          await p.mouse.wheel(0, 540);
+          await p.waitForFunction(
+            () =>
+              scrollY >= 535 &&
+              !document.documentElement.classList.contains("lenis-smooth"),
+          ).catch(async (error) => {
+            console.log("Wheel diagnostic", await p.evaluate(() => ({
+              scrollY,
+              classes: document.documentElement.className,
+              ...window.moneywiseScrollTest,
+            })));
+            throw error;
+          });
+          const wheel = await p.evaluate(() => window.moneywiseScrollTest);
+          assert.ok(wheel.intercepted);
+          assert.ok(
+            new Set(wheel.samples.filter((y) => y > 0 && y < 535)).size >= 3,
+          );
+          await p.waitForFunction(
+            () =>
+              new DOMMatrixReadOnly(
+                getComputedStyle(
+                  document.querySelector(".overview-terrain-canvas"),
+                ).transform,
+              ).m42 > 20,
+          );
+
+          await p.locator(".studio-welcome-link").click();
+          const welcome = p.locator(".welcome-page");
+          await welcome.waitFor();
+          const background = await p.evaluate(() => scrollY);
+          await p.mouse.move(790, 550);
+          await p.mouse.wheel(0, 410);
+          await p.waitForFunction(
+            () => document.querySelector(".welcome-page")?.scrollTop > 150,
+          );
+          assert.equal(await p.evaluate(() => scrollY), background);
+          await p.keyboard.press("Escape");
+          await welcome.waitFor({ state: "detached" });
+          await p.emulateMedia({ reducedMotion: "reduce" });
+          await p.locator("html.lenis").waitFor({ state: "detached" });
+          assert.equal(
+            await p
+              .locator(".overview-terrain-canvas")
+              .evaluate((canvas) => getComputedStyle(canvas).transform),
+            "none",
+          );
+          assert.deepEqual(await raw(p), pack(data));
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "ScrollTrigger reveals ledger rows below the fold and clears animated styles",
+      async () => {
+        const data = fixture();
+        const { page: p, context: isolated } = await setup(data, {
+          viewport: { width: 1280, height: 730 },
+        });
+        try {
+          await nav(p, "transactions");
+          await p
+            .locator("[data-page-arriving]")
+            .waitFor({ state: "detached" });
+          const row = p.locator(".day-ledger[data-scroll-reveal]").nth(5);
+          await row.evaluate((node) => {
+            window.moneywiseRevealedRow = false;
+            const observer = new MutationObserver(() => {
+              if (!node.style.getPropertyValue("--scroll-rise")) return;
+              window.moneywiseRevealedRow = true;
+              observer.disconnect();
+            });
+            observer.observe(node, {
+              attributes: true,
+              attributeFilter: ["style"],
+            });
+          });
+          const step = await row.evaluate((node) =>
+            Math.round(node.getBoundingClientRect().top - innerHeight * 0.78),
+          );
+          assert.ok(step > 25);
+          await p.mouse.move(1260, 550);
+          await p.mouse.wheel(0, step);
+          await p.waitForFunction(() => window.moneywiseRevealedRow);
+          await p.waitForFunction(
+            () =>
+              !Array.from(
+                document.querySelectorAll(".day-ledger[data-scroll-reveal]"),
+              ).some((node) => node.style.getPropertyValue("--scroll-rise")),
+          );
+          assert.equal(
+            await row.evaluate((node) => getComputedStyle(node).clipPath),
+            "none",
+          );
+          await nav(p, "overview");
+          assert.equal(await p.evaluate(() => scrollY), 0);
+          assert.deepEqual(await raw(p), pack(data));
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "Overview story animates monthly spending and opens the correct ledger and calendar dates",
+      async () => {
+        const data = fixture();
+        data["mw-tx"].push({
+          id: "story-transport", date: "2026-10-08", income: 0, expense: 300,
+          category: "Transport", categories: { Transport: 300 }, note: "Train tickets",
+        });
+        data["mw-subscriptions"] = [{
+          id: "sub-story-shared", name: "Shared Studio", amount: 1200, splitCount: 3,
+          status: "active", cadence: "monthly", startDate: "2026-10-25",
+        }];
+        const { page: p, context: isolated } = await setup(data);
+        try {
+          await p.locator("[data-page-arriving]").waitFor({ state: "detached" });
+          const story = p.getByRole("navigation", { name: "Overview sections" });
+          const ribbons = p.locator(".spending-flow-ribbon");
+          assert.equal(await ribbons.count(), 2);
+          const initialShape = await ribbons.last().getAttribute("d");
+          await story.getByRole("button", { name: "Spending", exact: true }).click();
+          await p.waitForFunction((initial) => document.querySelector(".spending-flow-ribbon:last-child")?.getAttribute("d") !== initial, initialShape);
+          assert.match(await p.locator(".spending-flow-total").innerText(), /2,976\.00/);
+          await p.getByRole("button", { name: "Open Transport in Transactions", exact: true }).click();
+          await p.locator('[data-page="transactions"]').waitFor();
+          assert.match(await p.getByRole("combobox", { name: "Filter category" }).innerText(), /Transport/);
+          assert.match(await p.locator("[data-page=transactions]").innerText(), /300\.00/);
+
+          await nav(p, "overview");
+          await p.setViewportSize({ width: 320, height: 850 });
+          await p.emulateMedia({ reducedMotion: "reduce" });
+          await story.getByRole("button", { name: "Next 30 days", exact: true }).press("Enter");
+          const rail = p.getByRole("group", { name: "30-day timeline dates" });
+          assert.equal(await rail.getByRole("button").count(), 30);
+          await rail.getByRole("button", { name: /October 25, 2026, 2 events/ }).focus();
+          await p.keyboard.press("End");
+          assert.match(await rail.locator('[aria-pressed="true"]').getAttribute("aria-label"), /November 19, 2026/);
+          await p.keyboard.press("Home");
+          assert.match(await rail.locator('[aria-pressed="true"]').getAttribute("aria-label"), /October 21, 2026, today/);
+          await p.getByRole("button", { name: "Next event day", exact: true }).click();
+          const timeline = p.getByRole("region", { name: "Next 30 days", exact: true });
+          assert.match(await timeline.locator(".payment-timeline-amount").innerText(), /400\.00/);
+          await timeline.getByRole("button", { name: /Everyday Violet.*Card due date/ }).waitFor();
+          assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 320);
+          await timeline.getByRole("button", { name: /Shared Studio.*400\.00/ }).click();
+          await p.locator('[data-page="calendar"] .planner-selected[data-date="2026-10-25"]').waitFor();
+          assert.deepEqual(await raw(p), pack(data));
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "Wallet catalog and framed uploads open in the shared preview and survive a reload",
+      async () => {
+        const data = fixture();
+        const { page: p, context: isolated } = await setup({ ...data, "mw-theme": "dark" });
+        try {
+          await nav(p, "cards");
+          await p.getByRole("button", { name: "Add credit card", exact: true }).click();
+          await p.locator("#name").fill("Travel Sample");
+          await p.locator("#last4").fill("8230");
+          const catalog = p.getByRole("group", { name: "Card artwork library" });
+          await choose(p, "Artwork collection", "Studio designs");
+          assert.equal(await catalog.getByRole("button").count(), 4);
+          const jade = catalog.getByRole("button", { name: /Jade Ridge/ });
+          await jade.click();
+          assert.equal(await jade.getAttribute("aria-pressed"), "true");
+          const preview = p.locator("#card-preview");
+          await p.waitForFunction(() => document.querySelector("#card-preview .wallet-artwork img")?.naturalWidth === 960);
+          assert.equal(await preview.getAttribute("data-artwork"), "catalog");
+          assert.doesNotMatch(await preview.innerText(), /Travel Sample|8230/);
+          assert.match(await p.getByRole("link", { name: "KBank PLUSTINUM" }).getAttribute("href"), /kasikornbank\.com/);
+          await save(p);
+          const added = (await stored(p, "mw-cards")).find(({ name }) => name === "Travel Sample");
+          assert.deepEqual(added.artwork, { kind: "catalog", id: "kbank-plustinum-jade" });
+          await p.reload();
+          const wallet = p.locator(`#wallet-${added.id}`);
+          await wallet.locator('[data-artwork="catalog"]').waitFor();
+          await p.getByRole("button", { name: "Edit Travel Sample", exact: true }).click();
+          assert.equal(await jade.getAttribute("aria-pressed"), "true");
+          const photo = await p.evaluate(() => {
+            const canvas = document.createElement("canvas");
+            canvas.width = 640;
+            canvas.height = 360;
+            const context = canvas.getContext("2d");
+            context.fillStyle = "#2C8C94";
+            context.fillRect(0, 0, 640, 360);
+            return canvas.toDataURL("image/png").split(",")[1];
+          });
+          await p.getByLabel("Card artwork image").setInputFiles({
+            name: "sample.png", mimeType: "image/png", buffer: Buffer.from(photo, "base64"),
+          });
+          await preview.locator('img[src^="data:image/jpeg;base64,"]').waitFor();
+          assert.doesNotMatch(await preview.innerText(), /Travel Sample|8230/);
+          await p.getByRole("slider", { name: "Zoom", exact: true }).press("ArrowRight");
+          await p.getByRole("slider", { name: "Horizontal position", exact: true }).press("ArrowRight");
+          assert.equal(await preview.getAttribute("data-artwork"), "upload");
+          await save(p);
+          await p.reload();
+          await wallet.locator('[data-artwork="upload"]').waitFor();
+          const cards = await stored(p, "mw-cards");
+          assert.deepEqual(cards.find(({ id }) => id === "test-card"), data["mw-cards"][0]);
+          assert.deepEqual(cards.find(({ id }) => id === added.id).artwork.frame, { zoom: 1.05, x: 0.51, y: 0.5 });
+          await p.setViewportSize({ width: 320, height: 850 });
+          await p.getByRole("button", { name: "Edit Travel Sample", exact: true }).click();
+          assert.equal(await preview.getAttribute("data-artwork"), "upload");
+          await p.getByRole("button", { name: "Use gradient", exact: true }).click();
+          assert.equal(await preview.locator(".wallet-artwork").count(), 0);
+          await save(p);
+          assert.equal((await stored(p, "mw-cards")).find(({ id }) => id === added.id).artwork, undefined);
+          assert.deepEqual(await stored(p, "mw-tx"), data["mw-tx"]);
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "Illustrated bank patterns show editable card details on the back in both orientations",
+      async () => {
+        const data = fixture();
+        const { page: p, context: isolated } = await setup(data, {
+          viewport: { width: 390, height: 850 },
+          reducedMotion: "reduce",
+        });
+        try {
+          await nav(p, "cards");
+          await p.getByRole("button", { name: "Add credit card", exact: true }).click();
+          await p.getByLabel("Card name", { exact: true }).fill("Lazada test card");
+          await p.getByLabel("Last 4 digits", { exact: true }).fill("9831");
+          const gallery = p.getByRole("group", { name: "Card artwork library" });
+          assert.equal(await gallery.getByRole("button").count(), 60);
+          const front = p.locator("#card-preview");
+          await choose(p, "Artwork collection", "Bangkok Bank");
+          assert.equal(await gallery.getByRole("button").count(), 3);
+          await gallery.getByRole("button", { name: /M Legend/ }).click();
+          assert.equal(await front.getAttribute("data-card-pattern"), "landscape");
+          assert.equal(await front.locator(".pattern-network [data-network=visa]").count(), 1);
+          assert.match(await front.locator(".wallet-artwork img").getAttribute("src"), /bbl-m-legend.*\.webp$/);
+          await choose(p, "Artwork collection", "KBank");
+          await gallery.getByRole("button", { name: /The Wisdom Visa Infinite/ }).click();
+          assert.doesNotMatch(await front.innerText(), /Lazada test card|9831/);
+          const previewSides = p.getByRole("group", { name: "Card preview side" });
+          const previewBack = p.locator("#card-preview-back");
+          await previewSides.getByRole("button", { name: "Back", exact: true }).click();
+          assert.equal(await previewBack.getAttribute("data-card-orientation"), "landscape");
+          const [wisdomFace, wisdomNumber] = await Promise.all([
+            previewBack.boundingBox(), previewBack.locator(".wallet-back-number").boundingBox(),
+          ]);
+          assert.ok(wisdomNumber.y + wisdomNumber.height <= wisdomFace.y + wisdomFace.height - 2);
+          await choose(p, "Artwork collection", "UOB");
+          assert.equal(await gallery.getByRole("button").count(), 11);
+          await p.getByRole("searchbox", { name: "Find a card design" }).fill("Lazada");
+          await gallery.getByRole("button", { name: /Lazada/ }).click();
+          assert.equal(await front.getAttribute("data-card-pattern"), "portrait");
+          await p.waitForFunction(() => {
+            const front = document.querySelector("#card-preview");
+            const img = front?.querySelector(".wallet-artwork img");
+            const box = front?.getBoundingClientRect();
+            return img?.naturalHeight === 1000 && img?.naturalWidth === 632 &&
+              getComputedStyle(img).objectFit === "contain" && Math.abs(box.width / box.height - .632) < .01;
+          });
+          assert.equal(await front.locator(".pattern-chip").count(), 1);
+          assert.equal(await front.locator(".pattern-network [data-network=mastercard]").count(), 1);
+          assert.doesNotMatch(await front.innerText(), /Lazada test card|9831/);
+          assert.equal(await p.getByLabel("Card issuer (optional)").inputValue(), "UOB");
+          const illustration = await front.locator(".wallet-artwork img").getAttribute("src");
+          await previewSides.getByRole("button", { name: "Back", exact: true }).click();
+          const portraitBack = await previewBack.boundingBox();
+          assert.ok(Math.abs(portraitBack.width / portraitBack.height - .632) < .01);
+          const number = previewBack.locator('.wallet-back-number [aria-hidden="true"]');
+          assert.equal(await number.innerText(), "XXXX 9831");
+          await p.getByLabel("Last 4 digits", { exact: true }).fill("4726");
+          assert.equal(await number.innerText(), "XXXX 4726");
+          await previewSides.getByRole("button", { name: "Front", exact: true }).click();
+          await choose(p, "Card network", "Visa");
+          assert.doesNotMatch(await front.innerText(), /Lazada test card|4726/);
+          assert.equal(await front.locator(".pattern-network [data-network=visa]").count(), 1);
+          assert.equal(await front.locator(".wallet-artwork img").getAttribute("src"), illustration);
+          await screenshot(p, "illustrated-card-mobile");
+          await save(p);
+          const card = (await stored(p, "mw-cards")).find(({ name }) => name === "Lazada test card");
+          assert.deepEqual(card.artwork, { kind: "catalog", id: "uob-lazada" });
+          assert.equal(card.network, "visa");
+          await p.reload();
+          const savedWallet = p.locator(`#wallet-${card.id}`);
+          await savedWallet.locator('[data-card-pattern="portrait"]').waitFor();
+          assert.doesNotMatch(await savedWallet.locator(".wallet-front").innerText(), /Lazada test card|4726/);
+          await savedWallet.getByRole("button", { name: "Show details for Lazada test card", exact: true }).press("Enter");
+          const back = savedWallet.locator(".space-card-back");
+          assert.equal(await back.locator(".wallet-back-identity strong").innerText(), "Lazada test card");
+          assert.equal(await back.locator('.wallet-back-number [aria-hidden="true"]').innerText(), "XXXX 4726");
+          const activity = back.getByRole("button", { name: "View activity", exact: true });
+          await activity.waitFor();
+          const [faceBox, actionBox] = await Promise.all([back.boundingBox(), activity.boundingBox()]);
+          assert.ok(actionBox.y + actionBox.height <= faceBox.y + faceBox.height);
+          const [identityBox, toggleBox] = await Promise.all([
+            back.locator(".wallet-back-identity").boundingBox(),
+            savedWallet.locator(".wallet-keyboard-toggle").boundingBox(),
+          ]);
+          assert.ok(identityBox.y >= toggleBox.y + toggleBox.height + 2);
+          assert.deepEqual(await stored(p, "mw-tx"), data["mw-tx"]);
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "Statement CSV previews both directions, preserves the ledger, and skips duplicates",
+      async () => {
+        const data = fixture();
+        const { page: p, context: isolated } = await setup(data, {
+          viewport: { width: 390, height: 850 },
+          reducedMotion: "reduce",
+        });
+        try {
+          await nav(p, "transactions");
+          const csv = [
+            "Date,Description,Deposit,Withdrawal,Balance",
+            ",Opening balance,,,1200",
+            "25/10/2569,Coffee,0,125.25,1074.75",
+            "25/10/2569,Payroll,4300.50,0,5375.25",
+            "25/10/2569,Transfer to savings,0,300,5075.25",
+          ].join("\n");
+          async function openImport() {
+            await p.getByRole("button", { name: "Import statement", exact: true }).click();
+            await p.getByLabel("Statement file").setInputFiles({
+              name: "SCB-2026.csv", mimeType: "text/csv", buffer: Buffer.from(csv),
+            });
+            await p.getByRole("combobox", { name: "Statement bank" }).waitFor();
+            assert.match(await p.getByRole("combobox", { name: "Statement bank" }).innerText(), /SCB/);
+            await p.getByLabel("Account ending").fill("9202");
+            await p.getByRole("button", { name: "Review transactions", exact: true }).click();
+          }
+          await openImport();
+          await p.getByRole("checkbox", { name: "Skip possible transfers (1)" }).check();
+          const preview = p.getByRole("region", { name: "Statement review" });
+          assert.match(await preview.locator(".statement-summary").innerText(), /4,300\.50/);
+          assert.match(await preview.locator(".statement-summary").innerText(), /125\.25/);
+          assert.match(await preview.innerText(), /Running balances match 3 movements/);
+          assert.deepEqual(await raw(p), pack(data));
+          await choose(p, "Statement expense category", "Food");
+          await preview.getByRole("button", { name: "Import 2 transactions", exact: true }).click();
+          await p.locator(".modal-backdrop").waitFor({ state: "detached" });
+          const saved = await stored(p, "mw-tx");
+          assert.deepEqual(saved.slice(0, data["mw-tx"].length), data["mw-tx"]);
+          const imported = saved.slice(data["mw-tx"].length);
+          assert.deepEqual(imported.map(({ income, expense }) => [income, expense]), [[0, 125.25], [4300.5, 0]]);
+          assert.deepEqual(imported[0].categories, { Food: 125.25 });
+          assert.equal(imported[0].statement.accountLast4, "9202");
+          assert.match(await p.getByRole("combobox", { name: "Filter statement bank" }).innerText(), /SCB/);
+          assert.match(await p.locator(".ledger-totals").innerText(), /2 matching records/);
+          await openImport();
+          await preview.getByText(/2 already imported/).first().waitFor();
+          assert.equal(await preview.locator('[data-existing="true"] input:disabled').count(), 2);
+          assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 390);
+          await close(p);
+          assert.deepEqual(await stored(p, "mw-tx"), saved);
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "A password-protected PDF and a multi-sheet XLSX import locally with their bank metadata",
+      async () => {
+        const data = fixture();
+        const account = { id: "acct-kbank", name: "KBank savings", bank: "KBank", lastDigits: "03812", color: "#248475", color2: "#17211F" };
+        data["mw-workspace"].bankAccounts = [account];
+        data["mw-workspace"].defaultAccountId = account.id;
+        const { page: p, context: isolated } = await setup(data);
+        try {
+          await nav(p, "transactions");
+          async function upload(name) {
+            await p.getByRole("button", { name: "Import statement", exact: true }).click();
+            await p.getByLabel("Statement file").setInputFiles(path.join(__dirname, "fixtures", name));
+          }
+          await upload("bank-statement-sample.pdf");
+          await p.getByLabel("PDF password").fill("incorrect");
+          await p.getByRole("button", { name: "Unlock PDF" }).click();
+          await p.getByRole("alert").filter({ hasText: "password did not match" }).waitFor();
+          await p.getByLabel("PDF password").fill("sample2026");
+          await p.getByRole("button", { name: "Unlock PDF" }).click();
+          await p.getByText(/Detected bank account statement · KBank · •••• 3812/).waitFor();
+          assert.match(await p.getByRole("combobox", { name: "Destination bank account" }).innerText(), /KBank savings/);
+          await p.getByRole("button", { name: "Review transactions" }).click();
+          const review = p.getByRole("region", { name: "Statement review" });
+          await review.getByText("Running balances match 2 movements.", { exact: true }).waitFor();
+          assert.match(await review.locator(".statement-summary").innerText(), /900\.50/);
+          await review.getByRole("button", { name: "Import 2 transactions" }).click();
+          await p.locator(".modal-backdrop").waitFor({ state: "detached" });
+          await upload("bank-statement-sample.xlsx");
+          const worksheet = p.getByRole("combobox", { name: "Worksheet" });
+          await worksheet.waitFor();
+          assert.match(await worksheet.innerText(), /Account transactions/);
+          await choose(p, "Statement bank", "Krungsri");
+          await p.getByRole("button", { name: "Review transactions" }).click();
+          await review.getByRole("button", { name: "Import 2 transactions" }).click();
+          await p.locator(".modal-backdrop").waitFor({ state: "detached" });
+          const imported = (await stored(p, "mw-tx")).filter((row) => row.statement);
+          assert.deepEqual(imported.map(({ statement, expense, income }) => [statement.bank, expense, income]), [
+            ["KBank", 450.25, 0], ["KBank", 0, 900.5], ["Krungsri", 210.25, 0], ["Krungsri", 0, 5000],
+          ]);
+          assert.equal(imported[0].account, account.id);
+          assert.equal(imported[0].statement.kind, "bank");
+          assert.equal(imported[0].statement.accountLast4, "3812");
+          assert.equal(imported[2].account, undefined);
+          await choose(p, "Filter statement bank", "KBank");
+          assert.match(await p.locator(".ledger-totals").innerText(), /2 matching records/);
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "Bank account creation, gradient, default, ledger activity, archive, and reload",
+      async () => {
+        const data = fixture();
+        const { page: p, context: isolated } = await setup(data, {
+          viewport: { width: 390, height: 850 },
+          reducedMotion: "reduce",
+        });
+        try {
+          await nav(p, "accounts");
+          async function addAccount(name, bank, digits) {
+            await p.getByRole("button", { name: "Add account", exact: true }).click();
+            await p.getByLabel("Account nickname").fill(name);
+            await choose(p, "Bank", bank);
+            await p.getByLabel("Last 4 or 5 digits (optional)").fill(digits);
+            await p.getByLabel("Gradient end HEX").fill("#433C92");
+            assert.match(await p.getByLabel("Account cover preview").innerText(), new RegExp(digits));
+            await p.getByRole("button", { name: "Save account", exact: true }).click();
+            await p.locator(".modal-backdrop").waitFor({ state: "detached" });
+          }
+          await addAccount("Everyday Savings", "KBank", "03812");
+          await addAccount("Monthly Bills", "SCB", "2095");
+          const savings = p.getByRole("article", { name: "Everyday Savings" });
+          const bills = p.getByRole("article", { name: "Monthly Bills" });
+          assert.match(await savings.innerText(), /Default/);
+          await bills.getByRole("button", { name: "Set as default" }).click();
+          assert.match(await bills.innerText(), /Default/);
+          await nav(p, "transactions");
+          await p.getByRole("button", { name: "Add transaction", exact: true }).click();
+          assert.match(await p.getByRole("combobox", { name: "Payment method" }).innerText(), /Monthly Bills.*default/);
+          await p.locator("#amount").fill("123.45");
+          await p.getByLabel("Note", { exact: true }).fill("Account fixture expense");
+          await save(p);
+          const workspace = await stored(p, "mw-workspace");
+          assert.equal(workspace.bankAccounts[0].color2, "#433C92");
+          const rows = await stored(p, "mw-tx");
+          assert.deepEqual(rows.slice(0, data["mw-tx"].length), data["mw-tx"]);
+          assert.equal(rows.at(-1).account, workspace.defaultAccountId);
+          assert.equal(rows.at(-1).expense, 123.45);
+          await nav(p, "accounts");
+          assert.match(await bills.innerText(), /123\.45/);
+          await screenshot(p, "bank-accounts-mobile");
+          await bills.getByRole("button", { name: "Activity", exact: true }).click();
+          await p.locator("[data-page=transactions]").waitFor();
+          assert.match(await p.getByRole("combobox", { name: "Filter bank account" }).innerText(), /Monthly Bills/);
+          assert.match(await p.locator(".ledger-totals").innerText(), /1 matching record/);
+          await nav(p, "accounts");
+          await bills.getByRole("button", { name: "Edit", exact: true }).click();
+          await p.getByRole("button", { name: "Archive account", exact: true }).click();
+          await p.getByRole("button", { name: "Archive account", exact: true }).click();
+          await p.locator(".modal-backdrop").waitFor({ state: "detached" });
+          await p.reload();
+          await p.getByRole("region", { name: "Archived accounts" }).getByRole("article", { name: "Monthly Bills" }).waitFor();
+          assert.match(await savings.innerText(), /Default/);
+          assert.deepEqual(await stored(p, "mw-tx"), rows);
+          await bills.getByRole("button", { name: "Restore", exact: true }).click();
+          await p.getByRole("region", { name: "Active accounts" }).getByRole("article", { name: "Monthly Bills" }).waitFor();
+          assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 390);
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "Card PDF rejects a bank account and a mismatched card and posts charges exactly once",
+      async () => {
+        const data = fixture();
+        data["mw-workspace"].bankAccounts = [
+          { id: "acct-cardx-fixture", name: "Test bank account", bank: "SCB", lastDigits: "4812", color: "#2C9B72", color2: "#17211F" },
+        ];
+        data["mw-cards"][0].issuer = "CardX";
+        data["mw-cards"].push({ ...data["mw-cards"][0], id: "user-other-card", name: "Other CardX", last4: "0003" });
+        const { page: p, context: isolated } = await setup(data, { reducedMotion: "reduce" });
+        try {
+          async function uploadCardPdf() {
+            await p.getByLabel("Statement file").setInputFiles(path.join(__dirname, "fixtures", "credit-card-statement-sample.pdf"));
+            await p.getByText(/Detected card statement · CardX · •••• 4812/).waitFor();
+          }
+          const reviewButton = p.getByRole("button", { name: "Review transactions" });
+          const review = p.getByRole("region", { name: "Statement review" });
+          await nav(p, "accounts");
+          await p.getByRole("button", { name: "Import statement", exact: true }).click();
+          await uploadCardPdf();
+          await reviewButton.click();
+          await p.getByRole("alert").filter({ hasText: /matching statement type/ }).waitFor();
+          await choose(p, "Statement type", "Card statement");
+          await choose(p, "Destination card", "Other CardX · •••• 0003");
+          await reviewButton.click();
+          await p.getByRole("alert").filter({ hasText: /selected destination ends in 0003/ }).waitFor();
+          assert.deepEqual(await stored(p, "mw-tx"), data["mw-tx"]);
+          await close(p);
+          await nav(p, "cards");
+          await p.getByRole("button", { name: "Import statement for Everyday Violet" }).click();
+          await uploadCardPdf();
+          await reviewButton.click();
+          await review.getByText("2 card adjustments excluded", { exact: true }).waitFor();
+          assert.match(await review.locator(".statement-summary").innerText(), /585\.25/);
+          await screenshot(p, "credit-card-statement");
+          await review.getByRole("button", { name: "Import 2 transactions" }).click();
+          await p.locator(".modal-backdrop").waitFor({ state: "detached" });
+          await p.locator("[data-page=transactions]").waitFor();
+          const saved = await stored(p, "mw-tx");
+          assert.deepEqual(saved.slice(data["mw-tx"].length).map(({ card, account, expense, income, statement }) =>
+            [card, account, expense, income, statement.kind],
+          ), [["test-card", undefined, 475.25, 0, "card"], ["test-card", undefined, 110, 0, "card"]]);
+          await p.getByRole("button", { name: "Import statement", exact: true }).click();
+          await uploadCardPdf();
+          await reviewButton.click();
+          await review.getByText(/2 already imported/).first().waitFor();
+          assert.deepEqual(await stored(p, "mw-tx"), saved);
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
     assert.deepEqual(errors, [], "Browser runtime errors");
     assert.deepEqual(external, [], "All assets must be bundled locally");
     console.log(
-      `\n${checks} production React checks passed. All seven pages, old/new data, backups and GitHub Pages subpath verified.`,
+      `\n${checks} production React checks passed. All nine pages, old/new data, backups and GitHub Pages subpath verified.`,
     );
   } finally {
     if (browser) await browser.close();

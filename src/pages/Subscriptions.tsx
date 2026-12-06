@@ -5,12 +5,14 @@ import { useApp } from "../context";
 import { Segmented } from "../components/ui/segmented";
 import { SearchField } from "../components/ui/search-field";
 import { RecordIcon } from "../components/RecordIcon";
+import { ChargeDate } from "../components/common";
 import { baht2, Finance, safeColor } from "../lib/finance";
 import {
   addDays,
   CADENCES,
   dateText,
   monthlyEquivalent,
+  subscriptionCharge,
 } from "../lib/recurring";
 import type { CSSVars, SubscriptionStatus } from "../types";
 
@@ -19,20 +21,31 @@ const statusNames = {
   active: "Active",
   paused: "Paused",
   archived: "Archived",
+  ended: "Ended",
 };
 
 export default function Subscriptions() {
   const { model, open, openCalendar, calm } = useApp();
-  const [filter, setFilter] = useState<"all" | SubscriptionStatus>("all");
+  const [filter, setFilter] = useState<"all" | SubscriptionStatus | "ended">(
+    "all",
+  );
   const [query, setQuery] = useState("");
   const today = Finance.localDate();
   const { upcoming, active, average, rows } = useMemo(() => {
     const active = model.subscriptions.filter(
-      (subscription) => subscription.status === "active",
+      (subscription) =>
+        subscription.status === "active" &&
+        (!subscription.endDate || subscription.endDate >= today),
     );
     const rows = model.subscriptions
       .map((subscription) => ({
         subscription,
+        status:
+          subscription.status === "active" &&
+          subscription.endDate &&
+          subscription.endDate < today
+            ? ("ended" as const)
+            : subscription.status,
         next: model.renewals.next(subscription.id, today),
       }))
       .sort(
@@ -53,15 +66,18 @@ export default function Subscriptions() {
     };
   }, [model, today]);
   const visible = rows.filter(
-    ({ subscription }) =>
-      (filter === "all" || filter === subscription.status) &&
+    ({ subscription, status }) =>
+      (filter === "all" || filter === status) &&
       [subscription.name, subscription.category, subscription.note]
         .join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
   const upcomingTotal = Finance.money(
-    upcoming.reduce((total, item) => total + item.subscription.amount, 0),
+    upcoming.reduce(
+      (total, item) => total + subscriptionCharge(item.subscription),
+      0,
+    ),
   );
   const horizon = Array.from({ length: 30 }, (_, index) => {
     const date = addDays(today, index);
@@ -69,13 +85,13 @@ export default function Subscriptions() {
       date,
       amount: upcoming
         .filter((item) => item.date === date)
-        .reduce((sum, item) => sum + item.subscription.amount, 0),
+        .reduce((sum, item) => sum + subscriptionCharge(item.subscription), 0),
     };
   });
   const peak = Math.max(1, ...horizon.map((day) => day.amount));
   return (
     <>
-      <div className="toolbar subscriptions-toolbar">
+      <div className="toolbar subscriptions-toolbar" data-page-enter="controls">
         <div>
           <h2>Recurring payments</h2>
           <p className="period">
@@ -91,6 +107,7 @@ export default function Subscriptions() {
       </div>
       <section
         className="recurring-summary"
+        data-page-enter="lead"
         aria-label="Subscription estimates"
       >
         <div className="recurring-summary-primary">
@@ -152,6 +169,7 @@ export default function Subscriptions() {
       <div className="subscriptions-layout">
         <section
           className="subscription-library"
+          data-page-enter="item"
           aria-labelledby="subscription-library-title"
         >
           <div className="subscription-library-head">
@@ -175,10 +193,11 @@ export default function Subscriptions() {
               { value: "active", label: "Active" },
               { value: "paused", label: "Paused" },
               { value: "archived", label: "Archived" },
+              { value: "ended", label: "Ended" },
             ]}
           />
           <div className="subscription-list">
-            {visible.map(({ subscription, next }) => {
+            {visible.map(({ subscription, status, next }) => {
               const card = model.cards.find(
                 (item) => item.id === subscription.card,
               );
@@ -194,6 +213,7 @@ export default function Subscriptions() {
                 <motion.article
                   key={subscription.id}
                   className="subscription-row"
+                  data-scroll-reveal
                   layout={calm ? false : "position"}
                   style={{ "--service-color": safeColor(hue) } as CSSVars}
                 >
@@ -213,19 +233,25 @@ export default function Subscriptions() {
                       {subscription.category || "Uncategorized"}
                       {card ? ` · ${card.name}` : ""}
                     </p>
-                    <span
-                      className={`subscription-status status-${subscription.status}`}
-                    >
+                    <span className={`subscription-status status-${status}`}>
                       <i />
-                      {statusNames[subscription.status]}
+                      {status === "active" &&
+                      subscription.trial &&
+                      today < subscription.startDate
+                        ? "Free trial"
+                        : statusNames[status]}
                     </span>
                   </div>
                   <div className="subscription-cost">
-                    <strong>{baht2(subscription.amount)}</strong>
-                    <span>{CADENCES[subscription.cadence]}</span>
+                    <strong>{baht2(subscriptionCharge(subscription))}</strong>
+                    <span>
+                      {CADENCES[subscription.cadence]}
+                      {subscription.splitCount ? " · your share" : ""}
+                    </span>
                     {next && (
                       <button
                         className="subscription-next"
+                        aria-label={`Review next charge for ${subscription.name} on ${dateText(next.date)}`}
                         onClick={() =>
                           open({
                             kind: "renewal",
@@ -234,7 +260,7 @@ export default function Subscriptions() {
                           })
                         }
                       >
-                        Due {dateText(next.date)} <ArrowRight size={12} />
+                        <span>Next charge</span> <ChargeDate date={next.date} />
                       </button>
                     )}
                   </div>
@@ -267,6 +293,7 @@ export default function Subscriptions() {
         </section>
         <aside
           className="subscription-upcoming"
+          data-page-enter="item"
           aria-labelledby="subscription-upcoming-title"
         >
           <span className="recurring-icon">
@@ -286,10 +313,7 @@ export default function Subscriptions() {
                 open({ kind: "renewal", subscriptionId: subscription.id, date })
               }
             >
-              <span className="upcoming-date">
-                <small>{dateText(date).split(" ")[0]}</small>
-                <b>{Number(date.slice(8))}</b>
-              </span>
+              <ChargeDate date={date} />
               <span>
                 <strong className="record-reference-name">
                   <RecordIcon
@@ -301,7 +325,7 @@ export default function Subscriptions() {
                 </strong>
                 <small>{CADENCES[subscription.cadence]}</small>
               </span>
-              <b>{baht2(subscription.amount)}</b>
+              <b>{baht2(subscriptionCharge(subscription))}</b>
             </button>
           ))}
           <button

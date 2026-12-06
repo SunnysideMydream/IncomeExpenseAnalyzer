@@ -12,16 +12,23 @@ import { useApp } from "../context";
 import { calendarItems } from "../lib/calendar";
 import { baht2, dueDateForMonth, Finance, signedMoney } from "../lib/finance";
 import { addDays, dateText, plansInMonth } from "../lib/recurring";
-import type { CalendarDetailSection, DialogState } from "../types";
+import type { CalendarDetailSection } from "../types";
 import { CalendarEvent } from "./CalendarEvent";
 import { PlanIcon } from "./RecordIcon";
 import { Segmented } from "./ui/segmented";
 
-type DayDialog = Extract<DialogState, { kind: "calendarDay" }>;
-
-export function CalendarDetails({ details }: { details: DayDialog }) {
-  const { model, open, calendar, setCalendar, cardActivity } = useApp();
-  const { date, section } = details;
+export function CalendarDetails({
+  date,
+  section,
+  selectDate,
+  selectSection,
+}: {
+  date: string;
+  section: CalendarDetailSection;
+  selectDate: (date: string) => void;
+  selectSection: (section: CalendarDetailSection) => void;
+}) {
+  const { model, open, cardActivity } = useApp();
   const month = date.slice(0, 7);
   const today = Finance.localDate();
   const { activity, cards, renewals, plans, totals } = useMemo(() => {
@@ -29,9 +36,12 @@ export function CalendarDetails({ details }: { details: DayDialog }) {
       row.date.startsWith(month),
     );
     const dayRows = monthRows.filter((row) => row.date === date);
-    const cards = model.cards.flatMap((card) => {
+    const cards = model.activityCards.flatMap((card) => {
       const due = dueDateForMonth(card, month);
-      const dueToday = due === date && card.status !== "Completed";
+      const dueToday =
+        due === date &&
+        card.status !== "Completed" &&
+        card.status !== "Removed";
       const purchases = dayRows.filter(
         (row) => row.card === card.id && row.expense > 0,
       );
@@ -49,7 +59,13 @@ export function CalendarDetails({ details }: { details: DayDialog }) {
       ];
     });
     return {
-      activity: calendarItems(month, "activity", dayRows, model.cards, []),
+      activity: calendarItems(
+        month,
+        "activity",
+        dayRows,
+        model.activityCards,
+        [],
+      ),
       cards,
       renewals: calendarItems(
         month,
@@ -67,29 +83,24 @@ export function CalendarDetails({ details }: { details: DayDialog }) {
     { value: "cards", label: `Cards · ${cards.length}` },
     { value: "renewals", label: `Renewals · ${renewals.length}` },
   ];
-  const move = (next: string) => {
-    if (!Finance.validDate(next)) return;
-    setCalendar({ ...calendar, date: next });
-    open({ ...details, date: next });
-  };
 
   return (
     <>
-      <div className="calendar-drawer-scroll">
+      <div className="calendar-drawer-scroll" data-lenis-prevent>
         <div className="drawer-day-navigation">
           <span>{date === today ? "Today" : "Browse dates"}</span>
           <div>
             <button
               className="secondary planner-square"
               aria-label="Previous day"
-              onClick={() => move(addDays(date, -1))}
+              onClick={() => selectDate(addDays(date, -1))}
             >
               <ChevronLeft size={16} />
             </button>
             <button
               className="secondary planner-square"
               aria-label="Next day"
-              onClick={() => move(addDays(date, 1))}
+              onClick={() => selectDate(addDays(date, 1))}
             >
               <ChevronRight size={16} />
             </button>
@@ -114,7 +125,7 @@ export function CalendarDetails({ details }: { details: DayDialog }) {
         <Segmented
           label="Day detail sections"
           value={section}
-          onChange={(next) => open({ ...details, section: next })}
+          onChange={selectSection}
           options={sections}
         />
         {section === "activity" && (
@@ -192,6 +203,7 @@ export function CalendarDetails({ details }: { details: DayDialog }) {
                         <p>
                           {card.kind === "cash" ? "Cash card" : "Credit card"}
                           {card.last4 ? ` · •••• ${card.last4}` : ""}
+                          {card.status === "Removed" ? " · Removed" : ""}
                         </p>
                       </div>
                     </header>
@@ -216,12 +228,14 @@ export function CalendarDetails({ details }: { details: DayDialog }) {
                       this date
                     </p>
                     <div className="drawer-card-actions">
-                      <button
-                        className="secondary"
-                        onClick={() => open({ kind: "card", card })}
-                      >
-                        Edit card
-                      </button>
+                      {card.status !== "Removed" && (
+                        <button
+                          className="secondary"
+                          onClick={() => open({ kind: "card", card })}
+                        >
+                          Edit card
+                        </button>
+                      )}
                       <button
                         className="link-button"
                         onClick={() => cardActivity(card.id, month)}
@@ -252,18 +266,30 @@ export function CalendarDetails({ details }: { details: DayDialog }) {
                 {renewals.map(
                   (item) =>
                     item.kind === "renewal" && (
-                      <CalendarEvent
-                        key={item.id}
-                        item={item}
-                        today={today}
-                        onOpen={() =>
-                          open({
-                            kind: "renewal",
-                            subscriptionId: item.renewal.subscription.id,
-                            date,
-                          })
-                        }
-                      />
+                      <div className="planner-renewal-detail" key={item.id}>
+                        <CalendarEvent
+                          item={item}
+                          today={today}
+                          onOpen={() =>
+                            open({
+                              kind: "subscription",
+                              subscription: item.renewal.subscription,
+                            })
+                          }
+                        />
+                        <button
+                          className="link-button"
+                          onClick={() =>
+                            open({
+                              kind: "renewal",
+                              subscriptionId: item.renewal.subscription.id,
+                              date,
+                            })
+                          }
+                        >
+                          Review charge <ArrowRight size={13} />
+                        </button>
+                      </div>
                     ),
                 )}
                 <p className="drawer-empty">

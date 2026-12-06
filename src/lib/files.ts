@@ -1,7 +1,13 @@
 import { backupSource } from "./model";
 import type { LedgerState } from "../types";
-export function downloadFile(content: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
+export function downloadFile(
+  content: string | Blob,
+  name: string,
+  type?: string,
+) {
+  const url = URL.createObjectURL(
+    typeof content === "string" ? new Blob([content], { type }) : content,
+  );
   const link = document.createElement("a");
   link.href = url;
   link.download = name;

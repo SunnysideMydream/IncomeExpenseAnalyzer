@@ -45,13 +45,15 @@
       return {date, ...sum, cats: sum.categories, count: group.length};
     }).filter(row => row.income || row.expense).sort((a,b) => b.date.localeCompare(a.date));
   }
-  function filter(rows, filters = {}, cards = []) {
+  function filter(rows, filters = {}, cards = [], accounts = []) {
     const query = (filters.query || '').trim().toLowerCase();
     return rows.filter(row => (!filters.month || row.date.startsWith(filters.month))
       && (!filters.type || Number(row[filters.type]) > 0)
       && (!filters.category || row.category === filters.category || Math.abs(row.categories?.[filters.category] || 0) > 0)
-      && (!filters.card || (filters.card === 'cash' ? !row.card : row.card === filters.card))
-      && (!query || [row.date, row.note, row.category, ...Object.keys(row.categories || {}), cards.find(card => card.id === row.card)?.name].join(' ').toLowerCase().includes(query)));
+      && (!filters.card || (filters.card === 'cash' ? !row.card && !row.account : row.card === filters.card))
+      && (!filters.account || row.account === filters.account)
+      && (!filters.bank || row.statement?.bank === filters.bank)
+      && (!query || [row.date, row.note, row.category, row.statement?.bank, ...Object.keys(row.categories || {}), cards.find(card => card.id === row.card)?.name, accounts.find(account => account.id === row.account)?.name].join(' ').toLowerCase().includes(query)));
   }
   function validateTransaction(row) {
     if (!row || !validDate(row.date)) throw Error('Choose a valid date.');
@@ -64,20 +66,23 @@
       allocated += Math.abs(cents(amount));
     }
     if (allocated > cents(row.expense)) throw Error('Category amounts cannot exceed total spending.');
-    for (const key of ['note','card','category']) if (row[key] != null && typeof row[key] !== 'string') throw Error(`Invalid transaction ${key}.`);
+    for (const key of ['note','card','category','account']) if (row[key] != null && typeof row[key] !== 'string') throw Error(`Invalid transaction ${key}.`);
+    if (row.card && row.account) throw Error('Choose one bank account or card for this transaction.');
     return row;
   }
-  function csv(rows, cards = []) {
+  function csv(rows, cards = [], accounts = []) {
     const cell = value => {
       let text = String(value ?? '');
       // Prevent notes and names being interpreted as spreadsheet formulas.
       if (typeof value === 'string' && /^[\s]*[=+@-]/.test(text)) text = `'${text}`;
       return `"${text.replace(/"/g, '""')}"`;
     };
-    return '\uFEFF' + [['Date','Income (THB)','Expense (THB)','Categories','Card','Note','Source'],
+    const includeAccount = rows.some(row => row.account);
+    return '\uFEFF' + [['Date','Income (THB)','Expense (THB)','Categories','Card','Note','Source', ...(includeAccount ? ['Bank account'] : [])],
       ...rows.map(row => [row.date, money(row.income).toFixed(2), money(row.expense).toFixed(2),
         Object.entries(row.categories || {}).map(([name, amount]) => `${name}: ${Math.abs(money(amount)).toFixed(2)}`).join('; ') || row.category || '',
-        cards.find(card => card.id === row.card)?.name || row.card || '', row.note || '', row.source || 'local'])]
+        cards.find(card => card.id === row.card)?.name || row.card || '', row.note || '', row.source || 'local',
+        ...(includeAccount ? [accounts.find(account => account.id === row.account)?.name || row.account || ''] : [])])]
       .map(row => row.map(cell).join(',')).join('\r\n');
   }
   const api = {money, localDate, validDate, escape, records, totals, months, monthly, daily, filter, validateTransaction, csv};

@@ -22,6 +22,7 @@ export function DropdownMenu({
       <Dropdown.Portal>
         <Dropdown.Content
           className="react-menu"
+          data-lenis-prevent
           align="end"
           sideOffset={10}
           aria-label={label}
@@ -52,7 +53,7 @@ export function ContextMenu({
     <Context.Root>
       <Context.Trigger asChild>{children}</Context.Trigger>
       <Context.Portal>
-        <Context.Content className="react-menu">
+        <Context.Content className="react-menu" data-lenis-prevent>
           {items.map((item) => (
             <Context.Item
               key={item.label}

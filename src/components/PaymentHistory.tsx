@@ -166,7 +166,7 @@ export function PaymentHistory() {
                   )}
                 />
               </label>
-              <div className="card-picker-list">
+              <div className="card-picker-list" data-lenis-prevent>
                 {names.map((name) => (
                   <label key={name}>
                     <input

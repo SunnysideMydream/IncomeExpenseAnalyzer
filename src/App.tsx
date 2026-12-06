@@ -1,11 +1,4 @@
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-} from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   LayoutGroup,
   MotionConfig,
@@ -16,44 +9,23 @@ import {
 import {
   ArrowUpRight,
   Bell,
-  CalendarDays,
-  Download,
   Home,
   Search,
   Settings,
   SlidersHorizontal,
-  Upload,
   Wallet,
 } from "lucide-react";
-import { EMPTY_FILTERS, useApp } from "./context";
+import { useApp } from "./context";
 import { Finance } from "./lib/finance";
 import { ROUTES, ROUTE_ICONS } from "./lib/routes";
-import { parseBackup } from "./lib/model";
-import { saveBackup } from "./lib/files";
+import { useWorkspaceScroll } from "./lib/scroll";
 import { Dialogs } from "./components/Dialogs";
 import { Atmosphere } from "./components/Atmosphere";
 import { ThemeSwitch } from "./components/ThemeSwitch";
 import { DropdownMenu } from "./components/ui/menus";
+import { warmPage, WorkspacePages } from "./components/WorkspacePages";
 const WelcomePage = lazy(() => import("./components/WelcomePage"));
 
-const loaders = {
-  overview: () => import("./pages/Overview"),
-  transactions: () => import("./pages/Transactions"),
-  calendar: () => import("./pages/Calendar"),
-  cards: () => import("./pages/Cards"),
-  subscriptions: () => import("./pages/Subscriptions"),
-  installments: () => import("./pages/Installments"),
-  categories: () => import("./pages/Categories"),
-};
-const pages = {
-  overview: lazy(loaders.overview),
-  transactions: lazy(loaders.transactions),
-  calendar: lazy(loaders.calendar),
-  cards: lazy(loaders.cards),
-  subscriptions: lazy(loaders.subscriptions),
-  installments: lazy(loaders.installments),
-  categories: lazy(loaders.categories),
-};
 function Brand({ onClick }: { onClick: () => void }) {
   return (
     <a
@@ -76,34 +48,12 @@ function Brand({ onClick }: { onClick: () => void }) {
 }
 
 export default function App() {
-  const {
-    state,
-    store,
-    model,
-    view,
-    navigate,
-    calm,
-    open,
-    close,
-    setMonth,
-    setCardMonth,
-    openCalendar,
-    setFilters,
-    setTxMode,
-    notify,
-  } = useApp();
-  const fileInput = useRef<HTMLInputElement>(null),
-    [saving, setSaving] = useState(false),
-    [intro, setIntro] = useState(false);
-  const current = ROUTES.find((item) => item.view === view)!,
-    Page = pages[view],
-    name = state.workspace.profile?.name || "My workspace";
-  const order = ROUTES.indexOf(current),
-    previousOrder = useRef(order);
-  const direction = order >= previousOrder.current ? 1 : -1;
+  const { state, model, view, navigate, calm, open, dialog } = useApp();
+  const [intro, setIntro] = useState(false);
+  useWorkspaceScroll(calm, Boolean(dialog) || intro, view);
+  const name = state.workspace.profile?.name || "My workspace";
   const navigationScroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    previousOrder.current = order;
     const scroller = navigationScroller.current;
     const active =
       scroller?.querySelector<HTMLButtonElement>(".nav-item.active");
@@ -116,12 +66,12 @@ export default function App() {
           behavior: calm ? "instant" : "smooth",
         });
     }
-  }, [order, calm]);
+  }, [view, calm]);
   useEffect(() => {
     // Warm the two most common drill-throughs after the shell is interactive.
     const warm = () => {
-      void loaders.transactions().catch(() => {});
-      void loaders.calendar().catch(() => {});
+      warmPage("transactions");
+      warmPage("calendar");
     };
     if (typeof requestIdleCallback === "function") {
       const id = requestIdleCallback(warm, { timeout: 1800 });
@@ -142,43 +92,6 @@ export default function App() {
     stiffness: 180,
     damping: 30,
   });
-  async function save() {
-    setSaving(true);
-    try {
-      if (await saveBackup(state))
-        notify("Backup saved. Keep it somewhere safe.");
-    } catch (error) {
-      notify((error as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  }
-  async function load(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    try {
-      if (file.size > 10 * 1024 * 1024)
-        throw Error("Backup is too large (10 MB maximum).");
-      const restored = parseBackup(await file.text());
-      if (
-        !window.confirm(
-          `Restore “${file.name}”? This replaces the ledger saved for this site in this browser. Save a backup of your current data first if needed.`,
-        )
-      )
-        return;
-      store.restore(restored);
-      close();
-      setMonth(Finance.localDate().slice(0, 7));
-      setCardMonth(Finance.localDate().slice(0, 7));
-      setFilters(EMPTY_FILTERS);
-      setTxMode("day");
-      navigate("overview");
-      notify("Backup restored. All pages now use your loaded ledger.");
-    } catch (error) {
-      notify(`Could not load backup: ${(error as Error).message}`);
-    }
-  }
   const menu = [
     {
       label: "Welcome to Moneywise",
@@ -191,24 +104,9 @@ export default function App() {
       action: () => open({ kind: "preferences" }),
     },
     {
-      label: "Data & settings",
+      label: "Settings",
       icon: <Settings size={16} />,
-      action: () => open({ kind: "settings" }),
-    },
-    {
-      label: "Save data",
-      icon: <Download size={16} />,
-      action: () => void save(),
-    },
-    {
-      label: "Load data",
-      icon: <Upload size={16} />,
-      action: () => fileInput.current?.click(),
-    },
-    {
-      label: "Clear data & start fresh",
-      danger: true,
-      action: () => open({ kind: "clear" }),
+      action: () => navigate("settings"),
     },
   ];
   return (
@@ -249,38 +147,6 @@ export default function App() {
               <kbd>Ctrl K</kbd>
             </button>
             <div className="space-head-tools">
-              <div className="space-backup-actions">
-                <button
-                  className="backup-button secondary"
-                  id="load-backup-button"
-                  onClick={() => fileInput.current?.click()}
-                >
-                  Load data
-                </button>
-                <button
-                  className="backup-button primary"
-                  id="save-backup-button"
-                  disabled={saving}
-                  onClick={() => void save()}
-                >
-                  {saving ? "Saving…" : "Save data"}
-                </button>
-                <button
-                  className="backup-button secondary"
-                  id="clear-data-button"
-                  onClick={() => open({ kind: "clear" })}
-                >
-                  Clear data
-                </button>
-              </div>
-              <input
-                ref={fileInput}
-                id="backup-file"
-                type="file"
-                accept=".js,application/javascript,text/javascript"
-                hidden
-                onChange={(event) => void load(event)}
-              />
               <button
                 className="space-shell-icon"
                 aria-label="View payment reminders"
@@ -288,8 +154,10 @@ export default function App() {
               >
                 <Bell />
                 {(model.upcoming().length > 0 ||
-                  model.renewals.upcoming(Finance.localDate(), 14).length >
-                    0) && <span className="space-reminder-dot" />}
+                  model.renewals.reminders(
+                    Finance.localDate(),
+                    state.workspace.subscriptionReminderDays,
+                  ).length > 0) && <span className="space-reminder-dot" />}
               </button>
               <ThemeSwitch />
               <DropdownMenu
@@ -310,6 +178,7 @@ export default function App() {
         <aside
           className="space-nav-band workbench-nav"
           aria-label="Workspace navigation"
+          data-lenis-prevent
         >
           <div className="workbench-brand">
             <Brand onClick={() => navigate("overview")} />
@@ -330,12 +199,8 @@ export default function App() {
                             className={`nav-item react-nav-item ${view === target ? "active" : ""}`}
                             aria-current={view === target ? "page" : undefined}
                             data-view={target}
-                            onPointerEnter={() => {
-                              void loaders[target]().catch(() => {});
-                            }}
-                            onFocus={() => {
-                              void loaders[target]().catch(() => {});
-                            }}
+                            onPointerEnter={() => warmPage(target)}
+                            onFocus={() => warmPage(target)}
                             onClick={() => navigate(target)}
                           >
                             {view === target && (
@@ -375,74 +240,12 @@ export default function App() {
                 <i />
                 Saved on this browser
               </span>
-              <button
-                className="settings"
-                onClick={() => open({ kind: "settings" })}
-              >
-                <Settings />
-                Data & settings
-              </button>
             </div>
           </div>
         </aside>
         <div className="workbench-main">
           <main className="main">
-            {view !== "overview" && (
-              <div className="space-page-heading">
-                <div>
-                  <div className="space-breadcrumb">
-                    <Home />
-                    <span>{name}</span>
-                    <span>/</span>
-                    <span>{current.label}</span>
-                  </div>
-                  <h1 id="page-title">
-                    {current.label}
-                    <span className="studio-title-dot">.</span>
-                  </h1>
-                  <p className="studio-page-description">{current.title}</p>
-                </div>
-                <button
-                  className="space-today"
-                  aria-label="Open calendar for today"
-                  onClick={() => openCalendar()}
-                >
-                  <CalendarDays />
-                  <span>
-                    {new Date().toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                    })}
-                  </span>
-                </button>
-              </div>
-            )}
-            <section id="app" tabIndex={-1} aria-label="Finance workspace">
-              <Suspense
-                fallback={
-                  <div className="route-loading" role="status">
-                    Opening {current.label.toLowerCase()}…
-                  </div>
-                }
-              >
-                <motion.div
-                  key={view}
-                  data-page={view}
-                  initial={
-                    calm ? false : { opacity: 0.6, x: direction * 12, y: 4 }
-                  }
-                  animate={{ opacity: 1, x: 0, y: 0 }}
-                  transition={
-                    calm
-                      ? { duration: 0 }
-                      : { type: "spring", bounce: 0, duration: 0.32 }
-                  }
-                >
-                  <Page />
-                </motion.div>
-              </Suspense>
-            </section>
+            <WorkspacePages name={name} />
             <footer className="space-footer">
               <div className="source-note">
                 {state.workspace.mode === "fresh"
@@ -456,9 +259,7 @@ export default function App() {
                   Workspace preferences
                 </button>
                 <span aria-hidden="true"> · </span>
-                <button onClick={() => open({ kind: "settings" })}>
-                  Data & settings
-                </button>
+                <button onClick={() => navigate("settings")}>Settings</button>
                 <span aria-hidden="true"> · </span>
                 <button onClick={() => setIntro(true)}>Replay welcome</button>
               </div>

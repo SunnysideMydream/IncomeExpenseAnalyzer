@@ -111,12 +111,45 @@ export function isCoverFrame(value: unknown): value is CoverFrame {
   );
 }
 
-export const MAX_PLAN_COVER_LENGTH = 140_000;
+const maxCoverPhotoLength = 140_000;
 
-export function isPlanCover(value: unknown): value is string {
+export function isCoverPhoto(value: unknown): value is string {
   return (
     typeof value === "string" &&
-    value.length <= MAX_PLAN_COVER_LENGTH &&
+    value.length <= maxCoverPhotoLength &&
     /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value)
   );
 }
+
+export type CardArtwork =
+  | { kind: "catalog"; id: string }
+  | { kind: "upload"; photo: string; frame?: CoverFrame };
+
+export function isCardArtwork(value: unknown): value is CardArtwork {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const artwork = value as {
+    kind?: unknown;
+    id?: unknown;
+    photo?: unknown;
+    frame?: unknown;
+  };
+  if (artwork.kind === "catalog")
+    return (
+      typeof artwork.id === "string" &&
+      artwork.id.length <= 64 &&
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(artwork.id)
+    );
+  return (
+    artwork.kind === "upload" &&
+    isCoverPhoto(artwork.photo) &&
+    (artwork.frame === undefined || isCoverFrame(artwork.frame))
+  );
+}
+export const CARD_FINISHES = [
+  { value: "metal", label: "Brushed metal" },
+  { value: "prism", label: "Prism glass" },
+  { value: "contour", label: "Contour lines" },
+] as const;
+export type CardFinish = (typeof CARD_FINISHES)[number]["value"];
+export const isCardFinish = (value: unknown): value is CardFinish =>
+  CARD_FINISHES.some((finish) => finish.value === value);

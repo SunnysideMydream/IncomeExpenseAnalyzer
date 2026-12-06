@@ -1,3 +1,4 @@
+import { hierarchy, treemap, treemapSquarify } from "d3-hierarchy";
 import { Finance, nextMonth } from "./finance";
 import type { Transaction } from "../types";
 
@@ -138,48 +139,59 @@ export function allocations(rows: Transaction[]) {
   };
 }
 
-// Binary treemap: exact proportional areas, deterministic order, no fake filler tiles.
-export function mosaic(
-  entries: Allocation[],
-  x = 0,
-  y = 0,
-  width = 100,
-  height = 70,
-): (Allocation & { x: number; y: number; width: number; height: number })[] {
-  entries = entries.filter(
+export function mosaic(entries: Allocation[], width = 100, height = 70) {
+  const values = entries.filter(
     (entry) => entry.value > 0 && Number.isFinite(entry.value),
   );
-  if (!entries.length) return [];
-  if (entries.length === 1) return [{ ...entries[0], x, y, width, height }];
-  const total = entries.reduce((sum, entry) => sum + entry.value, 0);
-  if (total <= 0) return [];
-  let cut = 1,
-    left = entries[0].value;
-  while (
-    cut < entries.length - 1 &&
-    Math.abs(left + entries[cut].value - total / 2) < Math.abs(left - total / 2)
-  )
-    left += entries[cut++].value;
-  const share = left / total;
-  return width >= height
-    ? [
-        ...mosaic(entries.slice(0, cut), x, y, width * share, height),
-        ...mosaic(
-          entries.slice(cut),
-          x + width * share,
-          y,
-          width * (1 - share),
-          height,
-        ),
-      ]
-    : [
-        ...mosaic(entries.slice(0, cut), x, y, width, height * share),
-        ...mosaic(
-          entries.slice(cut),
-          x,
-          y + height * share,
-          width,
-          height * (1 - share),
-        ),
-      ];
+  if (!values.length) return [];
+  // Keep all padding in CSS so allocated area remains proportional.
+  type Node = { entry?: Allocation; children?: Node[] };
+  const root = hierarchy<Node>({ children: values.map((entry) => ({ entry })) })
+    .sum((node) => node.entry?.value ?? 0)
+    .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+  return treemap<Node>()
+    .tile(treemapSquarify)
+    .size([width, height])(root)
+    .leaves()
+    .map(({ data, x0, x1, y0, y1 }) => ({
+      ...data.entry!,
+      x: x0,
+      y: y0,
+      width: x1 - x0,
+      height: y1 - y0,
+    }));
+}
+
+export function allocationChanges(
+  current: Allocation[],
+  previous: Allocation[],
+) {
+  const key = (entry: Allocation) =>
+    entry.unallocated ? "unallocated" : `category:${entry.name}`;
+  const currentByKey = new Map(current.map((entry) => [key(entry), entry]));
+  const previousByKey = new Map(previous.map((entry) => [key(entry), entry]));
+  const keys = new Set([...currentByKey.keys(), ...previousByKey.keys()]);
+  let remainderName = "Unallocated spending";
+  while (keys.has(`category:${remainderName}`)) remainderName += " (remainder)";
+  return [...keys]
+    .map((id) => {
+      const now = currentByKey.get(id);
+      const before = previousByKey.get(id);
+      const current = now?.value ?? 0;
+      const previous = before?.value ?? 0;
+      return {
+        id,
+        name: id === "unallocated" ? remainderName : (now ?? before)!.name,
+        unallocated: id === "unallocated",
+        current,
+        previous,
+        difference: Finance.money(current - previous),
+      };
+    })
+    .sort(
+      (a, b) =>
+        Math.abs(b.difference) - Math.abs(a.difference) ||
+        b.current - a.current ||
+        a.name.localeCompare(b.name),
+    );
 }

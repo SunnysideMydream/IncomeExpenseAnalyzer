@@ -6,6 +6,8 @@ import {
   CalendarDays,
   CreditCard,
   CornerDownLeft,
+  FileImage,
+  FileUp,
   ReceiptText,
   Repeat2,
   Search,
@@ -14,7 +16,7 @@ import {
 } from "lucide-react";
 import { EMPTY_FILTERS, useApp } from "../context";
 import { baht2, signedMoney } from "../lib/finance";
-import { CADENCES, dateText } from "../lib/recurring";
+import { CADENCES, dateText, subscriptionCharge } from "../lib/recurring";
 import { ROUTES, ROUTE_ICONS } from "../lib/routes";
 import { PlanIcon, RecordIcon } from "./RecordIcon";
 
@@ -70,6 +72,18 @@ export function CommandPalette() {
             openCalendar();
           },
         },
+        {
+          id: "monthly-recap",
+          title: "Monthly recap",
+          icon: <FileImage />,
+          action: () => open({ kind: "recap" }),
+        },
+        {
+          id: "statement-import",
+          title: "Import statement",
+          icon: <FileUp />,
+          action: () => open({ kind: "statementImport" }),
+        },
       ].filter((command) => matches(command.title)),
     },
     {
@@ -91,7 +105,9 @@ export function CommandPalette() {
     },
   ];
   if (words.length) {
-    const cardNames = new Map(model.cards.map(({ id, name }) => [id, name]));
+    const cardNames = new Map(
+      model.activityCards.map(({ id, name }) => [id, name]),
+    );
     groups.push(
       {
         label: "Transactions",
@@ -101,6 +117,7 @@ export function CommandPalette() {
               row.note,
               row.date,
               row.category,
+              row.statement?.bank,
               ...Object.keys(row.categories || {}),
               cardNames.get(row.card || ""),
             ),
@@ -149,7 +166,7 @@ export function CommandPalette() {
           .map((subscription) => ({
             id: `subscription-${subscription.id}`,
             title: subscription.name,
-            sub: `${CADENCES[subscription.cadence]} · ${baht2(subscription.amount)}`,
+            sub: `${CADENCES[subscription.cadence]} · ${baht2(subscriptionCharge(subscription))}`,
             icon: (
               <RecordIcon
                 site={subscription.siteIcon}

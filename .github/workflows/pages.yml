@@ -26,8 +26,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:pages
+        env:
+          PLAYWRIGHT_CHANNEL: chromium
+      - run: pnpm test:auth
         env:
           PLAYWRIGHT_CHANNEL: chromium
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5

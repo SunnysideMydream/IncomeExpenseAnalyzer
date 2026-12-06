@@ -1,4 +1,5 @@
 import type {
+  BankAccount,
   Card,
   CategoryMeta,
   LedgerState,
@@ -7,6 +8,7 @@ import type {
   StorageAdapter,
   Transaction,
   Workbook,
+  Workspace,
 } from "../types";
 import {
   calcPlan,
@@ -20,19 +22,58 @@ import {
 } from "./finance";
 import {
   createRenewalIndex,
+  isReminderDays,
   isRenewalLink,
   renewalKey,
   validateSubscription,
   validateSubscriptions,
 } from "./recurring";
 import {
+  isCardArtwork,
   isCardNetwork,
+  isCardFinish,
   isCoverFrame,
-  isPlanCover,
+  isCoverPhoto,
   isPlanEmoji,
   isPlanGlyph,
 } from "./appearance";
 import { isSiteIcon } from "./site-icon";
+import { isCycleDay } from "./statement";
+import {
+  bankStatementDestination,
+  cardStatementDestination,
+  isBankName,
+  isStatementOrigin,
+  knownIssuer,
+  statementDestinationError,
+  statementDuplicates,
+} from "./statement-source";
+
+function validateBankAccount(account: BankAccount) {
+  if (
+    !account ||
+    typeof account.id !== "string" ||
+    !/^acct-[a-z\d-]+$/.test(account.id) ||
+    typeof account.name !== "string" ||
+    !account.name.trim() ||
+    account.name.length > 60 ||
+    !isBankName(account.bank) ||
+    typeof account.lastDigits !== "string" ||
+    !/^(?:\d{4,5})?$/.test(account.lastDigits) ||
+    typeof account.color !== "string" || !normalizeColor(account.color) ||
+    typeof account.color2 !== "string" || !normalizeColor(account.color2) ||
+    (account.archived !== undefined && typeof account.archived !== "boolean")
+  ) throw Error("Enter an account name, a bank, valid colors and the last 4 or 5 digits (optional).");
+}
+
+function accountsFrom(workspace: Workspace) {
+  const accounts = Array.isArray(workspace.bankAccounts) ? workspace.bankAccounts : [];
+  const activeAccounts = accounts.filter((account) => !account.archived);
+  const defaultAccount =
+    activeAccounts.find((account) => account.id === workspace.defaultAccountId) ||
+    activeAccounts[0];
+  return { accounts, activeAccounts, defaultAccount };
+}
 
 export const KEYS = {
   transactions: "mw-tx",
@@ -72,14 +113,22 @@ export const emptyWorkbook = (): Workbook => ({
   cardCycles: [],
   cardPayments: [],
 });
-export function readState(storage: StorageAdapter): LedgerState {
+export function readState(
+  storage: StorageAdapter,
+  mode: Workspace["mode"] = "workbook",
+): LedgerState {
   const result = structuredClone(DEFAULTS);
+  result.workspace.mode = mode;
   for (const [property, key] of Object.entries(KEYS)) {
     try {
       const raw = storage.getItem(key);
       if (raw !== null) {
         const parsed: unknown = JSON.parse(raw);
         if (property === "subscriptions") validateSubscriptions(parsed);
+        if (property === "workspace") {
+          assertRecord(parsed, "Invalid saved workspace.");
+          validateWorkspaceAccounts(parsed as Partial<Workspace>);
+        }
         (result as unknown as Record<string, unknown>)[property] = parsed;
       }
     } catch {
@@ -121,7 +170,13 @@ export function selectLedger(state: LedgerState, workbook: Workbook) {
         : "",
     };
   });
-  const categories = [
+  const transactionCategories = new Set(
+    transactions.flatMap((row) => [
+      row.category,
+      ...Object.keys(row.categories),
+    ]),
+  );
+  const knownCategories = [
     ...new Set(
       [
         ...data.categories.map((name) => resolveCategory(name, state.aliases)),
@@ -129,13 +184,17 @@ export function selectLedger(state: LedgerState, workbook: Workbook) {
         ...state.subscriptions.map((item) =>
           item.category ? resolveCategory(item.category, state.aliases) : "",
         ),
-        ...transactions.flatMap((row) => [
-          row.category,
-          ...Object.keys(row.categories || {}),
-        ]),
+        ...transactionCategories,
       ].filter((name): name is string => Boolean(name)),
     ),
   ];
+  const removedCategories = new Set(state.workspace.removedCategories || []);
+  const categories = knownCategories.filter(
+    (name) => !removedCategories.has(name),
+  );
+  const allCategories = knownCategories.filter(
+    (name) => !removedCategories.has(name) || transactionCategories.has(name),
+  );
   const meta = (name: string): CategoryMeta => {
     const item = Object.hasOwn(state.categoryMeta, name)
       ? state.categoryMeta[name]
@@ -147,9 +206,11 @@ export function selectLedger(state: LedgerState, workbook: Workbook) {
           : "Expense",
       color:
         normalizeColor(item?.color || "") ||
-        COLORS[Math.max(0, categories.indexOf(name)) % COLORS.length],
+        COLORS[Math.max(0, knownCategories.indexOf(name)) % COLORS.length],
     };
   };
+  const removedCards = state.workspace.removedCards || [];
+  const removedCardIds = new Set(removedCards.map((card) => card.id));
   const cards: Card[] = [
     ...data.cardCycles.map((row, index) => ({
       id: `base-${index}`,
@@ -162,11 +223,14 @@ export function selectLedger(state: LedgerState, workbook: Workbook) {
       ...state.cardOverrides[`base-${index}`],
     })),
     ...state.localCards,
-  ].map((card) => ({
-    ...card,
-    kind: card.kind === "cash" ? "cash" : "credit",
-    color2: normalizeColor(card.color2 || "") || "#17211F",
-  }));
+  ]
+    .filter((card) => !removedCardIds.has(card.id))
+    .map((card) => ({
+      ...card,
+      kind: card.kind === "cash" ? "cash" : "credit",
+      color2: normalizeColor(card.color2 || "") || "#17211F",
+    }));
+  const removedPlans = new Set(state.workspace.removedPlans || []);
   const plans: Plan[] = [
     ...data.installments.map((plan, index) => ({
       ...plan,
@@ -174,27 +238,39 @@ export function selectLedger(state: LedgerState, workbook: Workbook) {
       ...state.planOverrides[`base-${index}`],
     })),
     ...state.localPlans,
-  ].map((plan) => {
-    const amount = Number(plan.amount || plan.total || 0),
-      months = Number(plan.months || 1),
-      rate = Number(plan.interestRate ?? plan.rate ?? 0),
-      calc = calcPlan(amount, months, rate);
-    return {
-      ...plan,
-      amount,
-      months,
-      rate,
-      interestRate: rate,
-      monthly: calc.monthly,
-      total: calc.total,
-      paidMonths:
-        plan.status === "Completed" ? months : Number(plan.paidMonths) || 0,
-    };
-  });
+  ]
+    .filter((plan) => !removedPlans.has(plan.id))
+    .map((plan) => {
+      const amount = Number(plan.amount || plan.total || 0),
+        months = Number(plan.months || 1),
+        rate = Number(plan.interestRate ?? plan.rate ?? 0),
+        calc = calcPlan(amount, months, rate);
+      return {
+        ...plan,
+        amount,
+        months,
+        rate,
+        interestRate: rate,
+        monthly: calc.monthly,
+        total: calc.total,
+        paidMonths:
+          plan.status === "Completed" ? months : Number(plan.paidMonths) || 0,
+      };
+    });
   const months = Finance.months(
     transactions,
     data.months.map((row) => row.month),
   );
+  const usedCards = new Set([
+    ...transactions.map((row) => row.card),
+    ...plans.map((plan) => plan.card),
+  ]);
+  const activityCards: Card[] = [
+    ...cards,
+    ...removedCards
+      .filter((card) => usedCards.has(card.id))
+      .map((card) => ({ ...card, last4: "", status: "Removed" })),
+  ];
   const subscriptions = state.subscriptions.map((item) => ({
     ...item,
     category: item.category
@@ -216,11 +292,14 @@ export function selectLedger(state: LedgerState, workbook: Workbook) {
   return {
     data,
     transactions,
+    ...accountsFrom(state.workspace),
     cards,
+    activityCards,
     plans,
     subscriptions,
     renewals,
     categories,
+    allCategories,
     meta,
     months,
     upcoming,
@@ -232,6 +311,21 @@ function assertRecord(
 ): asserts value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw Error(message);
+}
+function validateWorkspaceAccounts(prefs: Pick<Workspace, "bankAccounts" | "defaultAccountId">) {
+  const ids = new Set<string>();
+  if (prefs.bankAccounts !== undefined) {
+    if (!Array.isArray(prefs.bankAccounts)) throw Error("Invalid bank accounts in backup.");
+    for (const account of prefs.bankAccounts) {
+      validateBankAccount(account);
+      if (ids.has(account.id)) throw Error("Duplicate bank account in backup.");
+      ids.add(account.id);
+    }
+  }
+  if (prefs.defaultAccountId !== undefined &&
+      !prefs.bankAccounts?.some((account) => account.id === prefs.defaultAccountId && !account.archived))
+    throw Error("The default bank account must be active.");
+  return ids;
 }
 export function validateState(state: LedgerState) {
   validateSubscriptions(state.subscriptions);
@@ -280,13 +374,18 @@ export function validateState(state: LedgerState) {
       throw Error("Invalid card type in backup.");
     if (item.network !== undefined && !isCardNetwork(item.network))
       throw Error("Invalid card network in backup.");
+    if (item.finish !== undefined && !isCardFinish(item.finish))
+      throw Error("Invalid card finish in backup.");
+    if (item.artwork !== undefined && !isCardArtwork(item.artwork))
+      throw Error("Invalid card artwork in backup.");
+    if (item.issuer !== undefined && !isBankName(item.issuer))
+      throw Error("Invalid card issuer in backup.");
     if (
-      item.dueDay != null &&
-      (!Number.isInteger(item.dueDay) ||
-        Number(item.dueDay) < 1 ||
-        Number(item.dueDay) > 31)
+      [item.dueDay, item.statementDay].some(
+        (day) => day != null && !isCycleDay(day),
+      )
     )
-      throw Error("Invalid card due day in backup.");
+      throw Error("Invalid statement or due day in backup.");
     for (const field of ["paymentDue", "cycleDue", "cycleStart"]) {
       if (item[field] != null && typeof item[field] !== "string")
         throw Error("Invalid card date in backup.");
@@ -331,7 +430,7 @@ export function validateState(state: LedgerState) {
       throw Error("Invalid installment icon in backup.");
     if (item.glyph !== undefined && !isPlanGlyph(item.glyph))
       throw Error("Invalid installment glyph in backup.");
-    if (item.coverPhoto !== undefined && !isPlanCover(item.coverPhoto))
+    if (item.coverPhoto !== undefined && !isCoverPhoto(item.coverPhoto))
       throw Error("Invalid installment cover photo in backup.");
     if (item.coverFrame !== undefined && !isCoverFrame(item.coverFrame))
       throw Error("Invalid installment cover framing in backup.");
@@ -370,6 +469,7 @@ export function validateState(state: LedgerState) {
       throw Error("Invalid category color in backup.");
   }
   const prefs = state.workspace;
+  const accountIds = validateWorkspaceAccounts(prefs);
   if (
     prefs.profile !== undefined &&
     (!prefs.profile ||
@@ -385,15 +485,51 @@ export function validateState(state: LedgerState) {
   if (prefs.motion !== undefined && !["full", "reduced"].includes(prefs.motion))
     throw Error("Invalid motion preference.");
   if (
+    prefs.soundEffects !== undefined &&
+    typeof prefs.soundEffects !== "boolean"
+  )
+    throw Error("Invalid sound preference.");
+  if (
     prefs.pinnedPlans !== undefined &&
     (!Array.isArray(prefs.pinnedPlans) ||
       prefs.pinnedPlans.some((id) => typeof id !== "string"))
   )
     throw Error("Invalid pinned plans.");
+  for (const list of [prefs.removedPlans, prefs.removedCategories])
+    if (
+      list !== undefined &&
+      (!Array.isArray(list) ||
+        list.some((value) => typeof value !== "string" || !value))
+    )
+      throw Error("Invalid removed records in backup.");
+  if (prefs.removedCards !== undefined) {
+    if (!Array.isArray(prefs.removedCards))
+      throw Error("Invalid removed cards in backup.");
+    const ids = new Set<string>();
+    for (const card of prefs.removedCards) {
+      validateCard(card, true);
+      if (!card.id || !card.name || !card.color || ids.has(card.id))
+        throw Error("Invalid removed card in backup.");
+      ids.add(card.id);
+    }
+  }
+  if (
+    prefs.subscriptionReminderDays !== undefined &&
+    !isReminderDays(prefs.subscriptionReminderDays)
+  )
+    throw Error("Invalid default subscription reminder.");
   const ids = new Set<string>();
   const renewalIds = new Set<string>();
+  const statementKeys = new Set<string>();
   state.transactions.forEach((row, index) => {
     Finance.validateTransaction(row);
+    if (row.account && !accountIds.has(row.account))
+      throw Error("A transaction refers to an unknown bank account.");
+    if (row.statement !== undefined) {
+      if (!isStatementOrigin(row.statement) || statementKeys.has(row.statement.key))
+        throw Error("Invalid or duplicate statement entry in backup.");
+      statementKeys.add(row.statement.key);
+    }
     if (row.renewal !== undefined) {
       if (!isRenewalLink(row.renewal) || row.income !== 0 || row.expense <= 0)
         throw Error("Invalid linked renewal expense in backup.");
@@ -419,8 +555,12 @@ export function validateState(state: LedgerState) {
       throw Error(
         "Workbook aggregates cannot be linked to individual renewals.",
       );
+    if (row.statement !== undefined)
+      throw Error("Workbook edits cannot have a statement import ID.");
     if (row.deleted !== true)
       Finance.validateTransaction(row as unknown as Transaction);
+    if (row.account && !accountIds.has(String(row.account)))
+      throw Error("A workbook entry refers to an unknown bank account.");
   }
   for (const [month, amount] of Object.entries(state.budgets))
     if (
@@ -492,8 +632,12 @@ export function parseBackup(text: string): LedgerState {
       (state as unknown as Record<string, unknown>)[property] = values[key];
   return validateState(state);
 }
-export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
-  let state = readState(storage);
+export function createLedgerStore(
+  storage: StorageAdapter,
+  workbook: Workbook,
+  mode: Workspace["mode"] = "workbook",
+) {
+  let state = readState(storage, mode);
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((listener) => listener());
   function commit(patch: Partial<LedgerState>) {
@@ -529,6 +673,46 @@ export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
     emit();
   }
   const model = () => selectLedger(state, workbook);
+  function saveAccount(input: Omit<BankAccount, "id" | "archived">, editId?: string) {
+    const { accounts, defaultAccount } = accountsFrom(state.workspace);
+    const previous = accounts.find((account) => account.id === editId);
+    if (editId && !previous) throw Error("This bank account no longer exists.");
+    const account: BankAccount = {
+      ...previous,
+      ...input,
+      id: editId || `acct-${crypto.randomUUID()}`,
+      name: input.name.trim(),
+      bank: knownIssuer(input.bank) || input.bank.trim(),
+      lastDigits: input.lastDigits.trim(),
+      color: normalizeColor(input.color) || "",
+      color2: normalizeColor(input.color2) || "",
+    };
+    validateBankAccount(account);
+    const next = previous
+      ? accounts.map((item) => item.id === account.id ? account : item)
+      : [...accounts, account];
+    commit({
+      workspace: {
+        ...state.workspace,
+        bankAccounts: next,
+        defaultAccountId: defaultAccount?.id || next.find((item) => !item.archived)?.id,
+      },
+    });
+    return account;
+  }
+  function setDefaultAccount(id: string) {
+    if (!accountsFrom(state.workspace).activeAccounts.some((account) => account.id === id))
+      throw Error("Choose an active bank account.");
+    commit({ workspace: { ...state.workspace, defaultAccountId: id } });
+  }
+  function archiveAccount(id: string, archived: boolean) {
+    const { accounts, defaultAccount } = accountsFrom(state.workspace);
+    if (!accounts.some((account) => account.id === id))
+      throw Error("This bank account no longer exists.");
+    const next = accounts.map((account) => account.id === id ? { ...account, archived } : account);
+    const workspace = { ...state.workspace, bankAccounts: next, defaultAccountId: defaultAccount?.id };
+    commit({ workspace: { ...workspace, defaultAccountId: accountsFrom(workspace).defaultAccount?.id } });
+  }
   function saveTransaction(
     input: Transaction,
     editId?: string,
@@ -539,9 +723,20 @@ export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
       ? ledger?.transactions.find((row) => row.id === editId)
       : undefined;
     if (editId && !previous) throw Error("This entry no longer exists.");
+    if (input.account && input.card)
+      throw Error("Choose one bank account or card for this transaction.");
+    const { accounts, defaultAccount } = accountsFrom(state.workspace);
+    const card = input.card ?? previous?.card;
+    const account = card ? undefined : input.account ??
+      (previous ? previous.account : defaultAccount?.id);
+    if (account && !accounts.some((item) =>
+      item.id === account && (!item.archived || (!duplicate && previous?.account === account)),
+    )) throw Error("Choose an active bank account.");
     const row = {
       ...previous,
       ...input,
+      card,
+      account: account || undefined,
       id: duplicate || !editId ? `tx-${crypto.randomUUID()}` : editId,
       income: Finance.money(input.income),
       expense: Finance.money(input.expense),
@@ -572,6 +767,8 @@ export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
         );
       row.renewal = link;
     } else delete row.renewal;
+    if (duplicate || !previous?.statement) delete row.statement;
+    else row.statement = previous.statement;
     const local = state.transactions.map((entry, index) => ({
       ...entry,
       id: entry.id || `legacy-${index}`,
@@ -589,6 +786,46 @@ export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
       commit({ transactions: local, undo: null });
     }
     return row;
+  }
+  function importStatement(input: Omit<Transaction, "id">[]) {
+    const raw = storage.getItem(KEYS.transactions);
+    const current: Transaction[] = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(current)) throw Error("Could not read the open ledger.");
+    const keys = statementDuplicates(current);
+    const latest = selectLedger({ ...readState(storage, state.workspace.mode), transactions: current }, workbook);
+    const accounts = new Map(latest.activeAccounts.map((account) => [account.id, bankStatementDestination(account)]));
+    const cards = new Map(latest.cards.map((card) => [card.id, cardStatementDestination(card)]));
+    const added: Transaction[] = [];
+    for (const entry of input) {
+      if (!isStatementOrigin(entry.statement) || (entry.income > 0) === (entry.expense > 0))
+        throw Error("A statement entry must have a bank and one incoming or outgoing amount.");
+      const row: Transaction = {
+        ...entry,
+        id: `tx-${crypto.randomUUID()}`,
+        source: "local",
+      };
+      Finance.validateTransaction(row);
+      const { kind, bank, accountLast4 } = entry.statement;
+      if (kind === "card" && (!row.card || row.income > 0))
+        throw Error("A card statement purchase needs a card and an expense amount.");
+      if ((kind === "bank" && (!row.account || row.card)) || (!kind && (row.account || row.card)))
+        throw Error("The statement type and payment method do not match.");
+      const destination = row.account ? accounts.get(row.account) : row.card ? cards.get(row.card) : undefined;
+      if ((row.account || row.card) && !destination)
+        throw Error("The selected account or card is no longer available.");
+      if (destination) {
+        const problem = statementDestinationError(destination, bank, accountLast4);
+        if (problem) throw Error(problem);
+      }
+      if (keys.has(entry.statement, row.account || row.card)) continue;
+      keys.add(row);
+      added.push(row);
+    }
+    if (added.length) {
+      const local = current.map((row, index) => ({ ...row, id: row.id || `legacy-${index}` }));
+      commit({ transactions: [...local, ...added], undo: null });
+    }
+    return { added, duplicates: input.length - added.length };
   }
   function saveSubscription(input: Omit<Subscription, "id">, editId?: string) {
     const previous = state.subscriptions.find((item) => item.id === editId);
@@ -609,6 +846,19 @@ export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
       ],
     });
     return subscription;
+  }
+  function deleteSubscription(id: string) {
+    if (!state.subscriptions.some((sub) => sub.id === id))
+      throw Error("This subscription no longer exists.");
+    commit({
+      subscriptions: state.subscriptions.filter((sub) => sub.id !== id),
+      transactions: state.transactions.map((row) =>
+        row.renewal?.subscriptionId === id
+          ? { ...row, renewal: undefined }
+          : row,
+      ),
+      undo: null,
+    });
   }
   function linkRenewal(
     subscriptionId: string,
@@ -667,11 +917,12 @@ export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
         undo,
       });
   }
-  function saveCard(input: Card) {
+  function saveCard(input: Card, editing = false) {
     const card = {
       ...input,
       color: normalizeColor(input.color),
       color2: normalizeColor(input.color2 || "#17211F"),
+      issuer: input.issuer ? knownIssuer(input.issuer) || input.issuer.trim() : undefined,
     };
     if (!card.name.trim() || !/^\d{4}$/.test(card.last4))
       throw Error("Enter a card name and exactly four digits.");
@@ -679,11 +930,21 @@ export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
       throw Error("Enter a valid HEX color, for example #2C9B72.");
     if (card.network !== undefined && !isCardNetwork(card.network))
       throw Error("Choose a supported card network.");
-    if (
-      card.dueDay != null &&
-      (!Number.isInteger(card.dueDay) || card.dueDay < 1 || card.dueDay > 31)
-    )
+    if (card.issuer !== undefined && !isBankName(card.issuer))
+      throw Error("Enter a valid card issuer.");
+    if (card.finish !== undefined && !isCardFinish(card.finish))
+      throw Error("Choose a supported card finish.");
+    if (card.artwork !== undefined && !isCardArtwork(card.artwork))
+      throw Error("Choose a supported card artwork or photo.");
+    if (card.dueDay != null && !isCycleDay(card.dueDay))
       throw Error("Payment due day must be from 1 to 31.");
+    if (card.statementDay != null && !isCycleDay(card.statementDay))
+      throw Error("Statement day must be from 1 to 31.");
+    if (
+      (editing && !model().cards.some((item) => item.id === card.id)) ||
+      state.workspace.removedCards?.some((item) => item.id === card.id)
+    )
+      throw Error("This card no longer exists.");
     const value = {
       ...card,
       id: card.id || `user-${crypto.randomUUID()}`,
@@ -698,7 +959,42 @@ export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
           .concat(value),
       });
   }
-  function savePlan(input: Plan) {
+  function deleteCard(id: string) {
+    const ledger = model();
+    const card = ledger.cards.find((item) => item.id === id);
+    if (!card) throw Error("This card no longer exists.");
+    const { [id]: removed, ...cardOverrides } = state.cardOverrides;
+    const retainName =
+      id.startsWith("base-") ||
+      ledger.transactions.some((row) => row.card === id) ||
+      ledger.plans.some((plan) => plan.card === id) ||
+      state.undo?.transactions.some((row) => row.card === id) ||
+      Object.values(state.undo?.txOverrides || {}).some(
+        (row) => row.card === id,
+      );
+    commit({
+      localCards: state.localCards.filter((item) => item.id !== id),
+      cardOverrides,
+      subscriptions: state.subscriptions.map((sub) =>
+        sub.card === id ? { ...sub, card: undefined } : sub,
+      ),
+      workspace: {
+        ...state.workspace,
+        removedCards: retainName
+          ? [
+              ...(state.workspace.removedCards || []),
+              {
+                id,
+                name: card.name,
+                color: card.color,
+                kind: card.kind,
+              },
+            ]
+          : state.workspace.removedCards,
+      },
+    });
+  }
+  function savePlan(input: Plan, editing = false) {
     if (
       !input.name.trim() ||
       !Number.isFinite(input.amount) ||
@@ -712,7 +1008,7 @@ export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
       throw Error("Choose an icon from the emoji sets.");
     if (input.glyph !== undefined && !isPlanGlyph(input.glyph))
       throw Error("Choose an installment glyph.");
-    if (input.coverPhoto !== undefined && !isPlanCover(input.coverPhoto))
+    if (input.coverPhoto !== undefined && !isCoverPhoto(input.coverPhoto))
       throw Error("Choose a supported cover photo.");
     if (input.coverFrame !== undefined && !isCoverFrame(input.coverFrame))
       throw Error("Choose valid cover framing.");
@@ -723,7 +1019,20 @@ export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
       throw Error("Payments made must be between 0 and the term.");
     if (!Finance.validDate(`${input.startMonth || ""}-01`))
       throw Error("Choose the first payment month.");
-    if (input.card && !model().cards.some((card) => card.id === input.card))
+    const ledger = model();
+    const previous = input.id
+      ? ledger.plans.find((plan) => plan.id === input.id)
+      : undefined;
+    if (
+      (editing && !previous) ||
+      state.workspace.removedPlans?.includes(input.id)
+    )
+      throw Error("This installment plan no longer exists.");
+    if (
+      input.card &&
+      input.card !== previous?.card &&
+      !ledger.cards.some((card) => card.id === input.card)
+    )
       throw Error("Choose an existing card.");
     const value = {
       ...input,
@@ -743,14 +1052,34 @@ export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
           .concat(value),
       });
   }
+  function deletePlan(id: string) {
+    if (!model().plans.some((plan) => plan.id === id))
+      throw Error("This installment plan no longer exists.");
+    const { [id]: removed, ...planOverrides } = state.planOverrides;
+    const { removedPlans = [], pinnedPlans = [] } = state.workspace;
+    commit({
+      localPlans: state.localPlans.filter((plan) => plan.id !== id),
+      planOverrides,
+      workspace: {
+        ...state.workspace,
+        removedPlans: id.startsWith("base-")
+          ? [...removedPlans, id]
+          : removedPlans,
+        pinnedPlans: pinnedPlans.filter((pin) => pin !== id),
+      },
+    });
+  }
   function saveCategory(name: string, info: CategoryMeta, original?: string) {
     name = name.trim();
     if (!name || name.length > 80)
       throw Error("Enter a category name (maximum 80 characters).");
     if (["__proto__", "prototype", "constructor"].includes(name))
       throw Error("Choose another category name.");
+    const ledger = model();
+    if (original && !ledger.categories.includes(original))
+      throw Error("This category no longer exists.");
     if (
-      model().categories.some(
+      (original ? ledger.allCategories : ledger.categories).some(
         (existing) =>
           existing !== original &&
           existing.toLowerCase() === name.toLowerCase(),
@@ -769,7 +1098,31 @@ export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
       delete aliases[name];
       aliases[original] = name;
     }
-    commit({ categoryMeta, aliases });
+    commit({
+      categoryMeta,
+      aliases,
+      workspace: {
+        ...state.workspace,
+        removedCategories: state.workspace.removedCategories?.filter(
+          (item) => item !== name,
+        ),
+      },
+    });
+  }
+  function deleteCategory(name: string) {
+    if (!model().categories.includes(name))
+      throw Error("This category no longer exists.");
+    commit({
+      subscriptions: state.subscriptions.map((sub) =>
+        sub.category && resolveCategory(sub.category, state.aliases) === name
+          ? { ...sub, category: undefined }
+          : sub,
+      ),
+      workspace: {
+        ...state.workspace,
+        removedCategories: [...(state.workspace.removedCategories || []), name],
+      },
+    });
   }
   return {
     getSnapshot: () => state,
@@ -780,19 +1133,27 @@ export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
       };
     },
     reload: () => {
-      state = readState(storage);
+      state = readState(storage, mode);
       emit();
     },
     commit,
     model,
     saveTransaction,
+    saveAccount,
+    setDefaultAccount,
+    archiveAccount,
+    importStatement,
     saveSubscription,
+    deleteSubscription,
     linkRenewal,
     setRenewalSkipped,
     deleteTransaction,
     saveCard,
+    deleteCard,
     savePlan,
+    deletePlan,
     saveCategory,
+    deleteCategory,
     undoDelete: () => {
       if (state.undo) commit({ ...state.undo, undo: null });
     },
@@ -817,7 +1178,10 @@ export function createLedgerStore(storage: StorageAdapter, workbook: Workbook) {
         ["Health", "Expense"],
         ["Leisure", "Expense"],
       ].forEach(([name, type], index) => {
-        if (!model().categories.includes(name))
+        if (
+          !model().allCategories.includes(name) &&
+          !state.workspace.removedCategories?.includes(name)
+        )
           categoryMeta[name] = {
             type: type as CategoryMeta["type"],
             color: COLORS[index % COLORS.length],

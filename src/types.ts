@@ -1,15 +1,24 @@
 import type { CSSProperties } from "react";
-import type { CardNetwork, CoverFrame, PlanGlyph } from "./lib/appearance";
+import type {
+  CardArtwork,
+  CardFinish,
+  CardNetwork,
+  CoverFrame,
+  PlanGlyph,
+} from "./lib/appearance";
 import type { SiteIcon } from "./lib/site-icon";
+import type { StatementOrigin, StatementTarget } from "./lib/statement-source";
 
 export type View =
   | "overview"
   | "transactions"
   | "calendar"
+  | "accounts"
   | "cards"
   | "subscriptions"
   | "installments"
-  | "categories";
+  | "categories"
+  | "settings";
 export type CalendarFilter = "all" | "activity" | "renewals" | "cards";
 export type CalendarDetailSection = "activity" | "cards" | "renewals";
 export type BillingCadence = "weekly" | "monthly" | "quarterly" | "yearly";
@@ -26,6 +35,10 @@ export interface Subscription {
   note?: string;
   skippedDates?: string[];
   siteIcon?: SiteIcon;
+  trial?: boolean;
+  splitCount?: number;
+  endDate?: string;
+  reminderDays?: number | null;
 }
 export interface RenewalLink {
   subscriptionId: string;
@@ -42,22 +55,37 @@ export interface Transaction {
   card?: string;
   note?: string;
   source?: "workbook" | "local";
+  account?: string;
   deleted?: boolean;
   renewal?: RenewalLink;
+  statement?: StatementOrigin;
 }
 export interface Card {
   id: string;
   name: string;
+  issuer?: string;
   last4: string;
   color: string;
   color2?: string;
   kind?: "credit" | "cash";
   network?: CardNetwork;
+  finish?: CardFinish;
+  artwork?: CardArtwork;
   status: string;
   dueDay?: number | null;
+  statementDay?: number | null;
   paymentDue?: string | null;
   cycleDue?: string;
   cycleStart?: string;
+}
+export interface BankAccount {
+  id: string;
+  name: string;
+  bank: string;
+  lastDigits: string;
+  color: string;
+  color2: string;
+  archived?: boolean;
 }
 export interface Plan {
   id: string;
@@ -88,7 +116,14 @@ export interface Workspace {
   profile?: { name: string };
   density?: "comfortable" | "compact";
   motion?: "full" | "reduced";
+  soundEffects?: boolean;
   pinnedPlans?: string[];
+  removedPlans?: string[];
+  removedCategories?: string[];
+  removedCards?: Pick<Card, "id" | "name" | "color" | "kind">[];
+  subscriptionReminderDays?: number;
+  bankAccounts?: BankAccount[];
+  defaultAccountId?: string;
 }
 export interface Totals {
   income: number;
@@ -109,6 +144,8 @@ export interface Filters {
   type: "" | TransactionType;
   category: string;
   card: string;
+  bank?: string;
+  account?: string;
 }
 export interface Workbook {
   source: string;
@@ -161,11 +198,13 @@ export type DialogState =
       type?: TransactionType;
       date?: string;
       card?: string;
+      account?: string;
       renewal?: RenewalLink;
     }
   | { kind: "day"; date: string; filtered?: boolean }
-  | { kind: "calendarDay"; date: string; section: CalendarDetailSection }
   | { kind: "card"; card?: Card; cardKind?: "cash" | "credit" }
+  | { kind: "account"; account?: BankAccount }
+  | { kind: "statementImport"; target?: StatementTarget }
   | { kind: "plan"; plan?: Plan }
   | { kind: "planDetail"; plan: Plan }
   | { kind: "category"; name?: string }
@@ -173,10 +212,5 @@ export type DialogState =
   | { kind: "renewal"; subscriptionId: string; date: string }
   | {
       kind:
-        | "budget"
-        | "settings"
-        | "clear"
-        | "preferences"
-        | "search"
-        | "reminders";
+        "budget" | "clear" | "preferences" | "search" | "reminders" | "recap";
     };

@@ -1,12 +1,12 @@
-import { isPlanCover } from "./appearance";
+import { isCoverPhoto } from "./appearance";
 
-export const PLAN_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
-export const PLAN_PHOTO_LIMIT = 16 * 1024 * 1024;
+export const COVER_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const maxUploadBytes = 16 * 1024 * 1024;
 
-export async function preparePlanCover(file: File): Promise<string> {
-  if (!PLAN_PHOTO_TYPES.includes(file.type))
+export async function prepareCoverPhoto(file: File): Promise<string> {
+  if (!COVER_PHOTO_TYPES.includes(file.type))
     throw Error("Choose a JPEG, PNG, or WebP photo.");
-  if (!file.size || file.size > PLAN_PHOTO_LIMIT)
+  if (!file.size || file.size > maxUploadBytes)
     throw Error("Choose a photo smaller than 16 MB.");
 
   let bitmap: ImageBitmap;
@@ -29,7 +29,7 @@ export async function preparePlanCover(file: File): Promise<string> {
 
     for (const quality of [0.84, 0.72, 0.58, 0.42, 0.28]) {
       const photo = canvas.toDataURL("image/jpeg", quality);
-      if (isPlanCover(photo)) return photo;
+      if (isCoverPhoto(photo)) return photo;
     }
     throw Error("This photo is still too large. Try a smaller image.");
   } finally {

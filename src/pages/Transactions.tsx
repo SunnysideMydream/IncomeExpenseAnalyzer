@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowRight, Copy, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, Copy, FileUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { EMPTY_FILTERS, useApp } from "../context";
 import { baht2, Finance, monthText, signedMoney } from "../lib/finance";
 import { downloadFile } from "../lib/files";
-import type { DailyTotal, Filters } from "../types";
+import type { DailyTotal, Filters, Transaction } from "../types";
 import { MonthPicker } from "../components/common";
 import { Select } from "../components/ui/select";
 import { Segmented } from "../components/ui/segmented";
@@ -29,11 +29,21 @@ export default function Transactions() {
     calm,
   } = useApp();
   const [query, setQuery] = useState(filters.query);
+  const banks = [...new Set(model.transactions.flatMap((row) => row.statement ? [row.statement.bank] : []))].sort();
+  const bankRows = new Map<string, Transaction[]>();
+  for (const row of model.transactions) {
+    const bank = row.statement?.bank;
+    if (!bank || !row.date.startsWith(month)) continue;
+    const group = bankRows.get(bank);
+    if (group) group.push(row);
+    else bankRows.set(bank, [row]);
+  }
   useEffect(() => setQuery(filters.query), [filters.query]);
   const rows = Finance.filter(
       model.transactions,
       { ...filters, month },
-      model.cards,
+      model.activityCards,
+      model.accounts,
     ),
     sum = Finance.totals(rows),
     days = Finance.daily(rows);
@@ -53,7 +63,13 @@ export default function Transactions() {
     .slice(-12)
     .reverse();
   const changeFilter = (field: keyof Filters, value: string) => {
-    setFilters({ ...filters, query, [field]: value });
+    setFilters({
+      ...filters,
+      query,
+      ...(field === "card" && value ? { account: "" } : {}),
+      ...(field === "account" && value ? { card: "" } : {}),
+      [field]: value,
+    });
     setPage(0);
   };
   const exportCSV = () => {
@@ -63,27 +79,29 @@ export default function Transactions() {
         ? rows
         : model.transactions.filter((row) => keys.has(row.date.slice(0, 7)));
     downloadFile(
-      Finance.csv(exported, model.cards),
+      Finance.csv(exported, model.activityCards, model.accounts),
       `moneywise-${month}.csv`,
       "text/csv;charset=utf-8",
     );
   };
   return (
     <>
-      <div className="toolbar">
+      <div className="toolbar" data-page-enter="controls">
         <div>
           <h2>Transactions</h2>
           <p className="period">Your daily ledger, with every entry editable</p>
         </div>
-        <button
-          className="primary"
-          onClick={() => open({ kind: "transaction" })}
-        >
-          <Plus size={16} /> Add transaction
-        </button>
+        <div className="transaction-toolbar-actions">
+          <button className="secondary" onClick={() => open({ kind: "statementImport" })}>
+            <FileUp size={16} /> Import statement
+          </button>
+          <button className="primary" onClick={() => open({ kind: "transaction" })}>
+            <Plus size={16} /> Add transaction
+          </button>
+        </div>
       </div>
       <div className="card ledger-workspace">
-        <div className="ledger-controls">
+        <div className="ledger-controls" data-page-enter="lead">
           <Segmented
             label="Transaction view"
             value={txMode}
@@ -105,11 +123,31 @@ export default function Transactions() {
             Export CSV
           </button>
         </div>
+        {bankRows.size > 0 && (
+          <section className="ledger-statement-banks" aria-label="Monthly statement activity by bank">
+            {[...bankRows.entries()].map(([bank, entries]) => {
+              const { income, expense } = Finance.totals(entries);
+              return (
+                <button key={bank} className="secondary" type="button" aria-pressed={filters.bank === bank}
+                  onClick={() => {
+                    setTxMode("day");
+                    changeFilter("bank", filters.bank === bank ? "" : bank);
+                  }}
+                >
+                  <b>{bank}</b>
+                  <span>In <strong className="positive">{baht2(income)}</strong></span>
+                  <span>Out <strong className="negative">{baht2(expense)}</strong></span>
+                </button>
+              );
+            })}
+          </section>
+        )}
         {txMode === "day" ? (
           <>
             <form
               id="ledger-filters"
               className="ledger-filters"
+              data-page-enter="lead"
               onSubmit={(event) => {
                 event.preventDefault();
                 setFilters({ ...filters, query });
@@ -121,7 +159,7 @@ export default function Transactions() {
                 <SearchField
                   id="ledger-search"
                   label="Search entries"
-                  placeholder="Note, category, card or date"
+                  placeholder="Note, category, account, card or date"
                   value={query}
                   onChange={setQuery}
                 />
@@ -147,7 +185,7 @@ export default function Transactions() {
                   onChange={(value) => changeFilter("category", value)}
                   options={[
                     { value: "", label: "All categories" },
-                    ...model.categories.map((name) => ({
+                    ...model.allCategories.map((name) => ({
                       value: name,
                       label: name,
                     })),
@@ -163,13 +201,30 @@ export default function Transactions() {
                   options={[
                     { value: "", label: "All payment methods" },
                     { value: "cash", label: "Cash / bank / unspecified" },
-                    ...model.cards.map((card) => ({
+                    ...model.activityCards.map((card) => ({
                       value: card.id,
                       label: card.name,
                     })),
                   ]}
                 />
               </label>
+              {model.accounts.length > 0 && (
+                <label>
+                  Bank account
+                  <Select
+                    label="Filter bank account"
+                    value={filters.account || ""}
+                    onChange={(value) => changeFilter("account", value)}
+                    options={[
+                      { value: "", label: "All bank accounts" },
+                      ...model.accounts.map((account) => ({
+                        value: account.id,
+                        label: account.archived ? `${account.name} (archived)` : account.name,
+                      })),
+                    ]}
+                  />
+                </label>
+              )}
               <label>
                 Sort days
                 <Select
@@ -186,6 +241,17 @@ export default function Transactions() {
                   ]}
                 />
               </label>
+              {banks.length > 0 && (
+                <label>
+                  Statement bank
+                  <Select
+                    label="Filter statement bank"
+                    value={filters.bank || ""}
+                    onChange={(value) => changeFilter("bank", value)}
+                    options={[{ value: "", label: "All banks" }, ...banks.map((bank) => ({ value: bank, label: bank }))]}
+                  />
+                </label>
+              )}
               <button className="primary" type="submit">
                 Search
               </button>
@@ -202,7 +268,11 @@ export default function Transactions() {
                 Clear filters
               </button>
             </form>
-            <div className="ledger-totals" aria-live="polite">
+            <div
+              className="ledger-totals"
+              data-page-enter="lead"
+              aria-live="polite"
+            >
               <span>
                 {rows.length} matching records · {days.length} days
               </span>
@@ -229,7 +299,7 @@ export default function Transactions() {
                   <span>Net</span>
                   <span />
                 </div>
-                <div className="daily-ledger">
+                <div className="daily-ledger" data-page-enter="item">
                   {days
                     .slice(safePage * per, (safePage + 1) * per)
                     .map((day) => (
@@ -239,7 +309,7 @@ export default function Transactions() {
                 <PaginationPills total={days.length} />
               </>
             ) : (
-              <div className="space-empty-state">
+              <div className="space-empty-state" data-page-enter="item">
                 <h3>A little quiet here.</h3>
                 <p>
                   No matching activity. Try another month or clear your filters.
@@ -259,7 +329,12 @@ export default function Transactions() {
               All records in the latest 12 available months up to{" "}
               {monthText(month)}. Daily filters do not apply here.
             </p>
-            <div className="table-wrap">
+            <div
+              className="table-wrap"
+              data-page-enter="item"
+              data-scroll-reveal
+              data-lenis-prevent-horizontal
+            >
               <table>
                 <thead>
                   <tr>
@@ -323,6 +398,7 @@ function DayRow({ day, calm }: { day: DailyTotal; calm: boolean }) {
     >
       <motion.article
         className="day-ledger"
+        data-scroll-reveal
         layout={!calm}
         initial={calm ? false : { opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}

@@ -1,0 +1,236 @@
+.settings-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-areas: "data account" "preferences account" "reset reset";
+  gap: clamp(0.8rem, 1.6vw, 1.4rem);
+  align-items: start;
+}
+.settings-panel {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.55rem);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1.15rem;
+}
+.settings-data {
+  grid-area: data;
+}
+.settings-account {
+  grid-area: account;
+}
+.settings-preferences {
+  grid-area: preferences;
+}
+.settings-reset {
+  grid-area: reset;
+}
+.settings-sound {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 1rem;
+  padding: 0.72rem;
+  border: 1px solid var(--line);
+  border-radius: 0.82rem;
+  background: var(--surface-soft);
+}
+.settings-sound-copy,
+.settings-sound-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.52rem;
+}
+.settings-sound-copy svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.settings-sound-copy h3 {
+  font-size: 0.86rem;
+  font-weight: 665;
+}
+.settings-sound-copy p,
+.settings-sound-message {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.settings-sound-message {
+  flex-basis: 100%;
+}
+.settings-sound-actions .secondary {
+  padding: 0.32rem 0.52rem;
+  min-height: 2.05rem;
+  font-size: 0.75rem;
+}
+.settings-sound-switch {
+  display: inline-flex;
+  align-items: center;
+  width: 2.7rem;
+  min-height: 2rem;
+  padding: 0.22rem;
+  border: 1px solid var(--muted);
+  border-radius: 20rem;
+  background: var(--surface);
+}
+.settings-sound-switch[aria-checked="true"] {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+.settings-sound-switch > span {
+  width: 1.1rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--muted);
+  transition:
+    transform 235ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 160ms;
+}
+.settings-sound-switch[aria-checked="true"] > span {
+  transform: translateX(1rem);
+  background: var(--primary);
+}
+body[data-motion="reduced"] .settings-sound-switch > span {
+  transition: none;
+}
+.settings-panel-heading {
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+.settings-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.65rem;
+  aspect-ratio: 1;
+  border-radius: 0.85rem;
+  color: var(--primary);
+  background: var(--primary-light);
+}
+.settings-panel-heading h2 {
+  font-size: 1.26rem;
+  letter-spacing: -0.045em;
+}
+.settings-panel-heading p,
+.settings-copy,
+.settings-account-note,
+.settings-account-message {
+  color: var(--muted);
+  font-size: 0.83rem;
+  line-height: 1.55;
+}
+.settings-copy {
+  margin: 0.9rem 0 0.7rem;
+}
+.settings-counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--surface-soft);
+  overflow: hidden;
+}
+.settings-counts > div {
+  min-width: 0;
+  padding: 0.68rem 0.72rem;
+}
+.settings-counts > div + div {
+  border-inline-start: 1px solid var(--line);
+}
+.settings-counts dt {
+  color: var(--muted);
+  font-size: clamp(0.64rem, 1vw, 0.76rem);
+  overflow-wrap: anywhere;
+}
+.settings-counts dd {
+  margin: 0.14rem 0 0;
+  font-size: 1.4rem;
+  font-weight: 670;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.settings-actions button,
+.settings-panel > .secondary,
+.settings-account-form .primary {
+  min-height: 2.65rem;
+}
+.settings-account-form {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.85rem 0 0.45rem;
+}
+.settings-account-form input {
+  min-height: 2.65rem;
+  font-size: 1rem;
+}
+.settings-account-note {
+  margin: 0.45rem 0 0.72rem;
+}
+.settings-account-message,
+.settings-account [role="alert"] {
+  font-size: 0.8rem;
+  margin-top: 0.55rem;
+}
+.settings-account-message {
+  color: var(--positive);
+}
+.account-email {
+  display: block;
+  font-weight: 630;
+  overflow-wrap: anywhere;
+}
+.settings-reminder {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+.settings-reminder label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.settings-reminder-control {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+.settings-reminder-control .number-field {
+  width: 5.4rem;
+}
+.settings-reminder-control > span {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.settings-reminder [role="alert"] {
+  margin-top: 0.35rem;
+  font-size: 0.78rem;
+}
+.settings-reset {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
+  border-color: color-mix(in srgb, var(--negative) 20%, var(--line));
+}
+.settings-reset .settings-panel-heading {
+  margin: 0;
+}
+.settings-reset .settings-icon {
+  color: var(--negative);
+  background: color-mix(in srgb, var(--negative) 12%, var(--surface));
+}
+@media (max-width: 710px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "data" "account" "preferences" "reset";
+  }
+}

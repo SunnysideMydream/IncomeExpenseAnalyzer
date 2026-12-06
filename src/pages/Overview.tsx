@@ -1,15 +1,13 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { motion, useSpring, useTransform } from "motion/react";
 import {
   ArrowDownLeft,
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
-  Calendar,
-  CreditCard,
+  FileImage,
   Home,
   Plus,
-  Repeat2,
   ShoppingBag,
   Timer,
   Wallet,
@@ -32,8 +30,13 @@ import {
   SpendingCalendar,
 } from "../components/SpendingInsights";
 import { Reveal } from "../components/Reveal";
-import { RecordIcon } from "../components/RecordIcon";
-import { addDays, dateText } from "../lib/recurring";
+import { PaymentTimeline } from "../components/PaymentTimeline";
+import { SpendingFlow } from "../components/SpendingFlow";
+import { OverviewTerrain } from "../components/OverviewTerrain";
+import { OverviewGuide } from "../components/OverviewGuide";
+import { paymentTimeline } from "../lib/calendar";
+import { dateText } from "../lib/recurring";
+import "../overview.css";
 export default function Overview() {
   const {
       model,
@@ -44,9 +47,11 @@ export default function Overview() {
       navigate,
       setFilters,
       setTxMode,
-      calm,
     } = useApp(),
-    rows = model.transactions.filter((row) => row.date.startsWith(month)),
+    rows = useMemo(
+      () => model.transactions.filter((row) => row.date.startsWith(month)),
+      [model.transactions, month],
+    ),
     sum = Finance.totals(rows),
     previous = nextMonth(month, -1),
     previousRows = model.transactions.filter((row) =>
@@ -58,8 +63,11 @@ export default function Overview() {
       .at(-1),
     active = model.plans.filter((plan) => plan.status === "Ongoing"),
     days = Finance.daily(rows);
-  const lightX = useSpring(0, { stiffness: 110, damping: 24 }),
-    lightY = useSpring(0, { stiffness: 110, damping: 24 });
+  const today = Finance.localDate();
+  const upcoming = useMemo(
+    () => paymentTimeline(today, model.cards, model.renewals.upcoming(today)),
+    [today, model.cards, model.renewals],
+  );
   const commitment = active.reduce((total, plan) => total + plan.monthly, 0),
     stats = [
       {
@@ -102,193 +110,185 @@ export default function Overview() {
     ];
   return (
     <>
-      <header className="space-page-heading overview-heading">
-        <div>
-          <div className="space-breadcrumb">
-            <Home aria-hidden="true" />
-            <span>{state.workspace.profile?.name || "My workspace"}</span>
-          </div>
-          <h1 id="page-title">
-            Overview<span className="studio-title-dot">.</span>
-          </h1>
-          {last && (
-            <div className="overview-latest">
-              <span>
-                Latest entry ·{" "}
-                <time dateTime={last}>
-                  {dateText(last)}, {last.slice(0, 4)}
-                </time>
-              </span>
-              {!last.startsWith(month) && (
-                <button
-                  className="link-button latest-month-link"
-                  onClick={() => setMonth(last.slice(0, 7))}
-                >
-                  Jump to month <ArrowRight size={13} />
-                </button>
-              )}
+      <div className="overview-spread">
+        <OverviewTerrain />
+        <header className="space-page-heading overview-heading">
+          <div data-page-enter="title">
+            <div className="space-breadcrumb">
+              <Home aria-hidden="true" />
+              <span>{state.workspace.profile?.name || "My workspace"}</span>
             </div>
-          )}
-        </div>
-        <div className="month-navigation">
-          <button
-            className="secondary"
-            aria-label="Previous month"
-            onClick={() => setMonth(nextMonth(month, -1))}
-          >
-            <ArrowLeft size={15} />
-          </button>
-          <MonthPicker
-            label="Overview month"
-            value={month}
-            onChange={setMonth}
-          />
-          <button
-            className="secondary"
-            aria-label="Next month"
-            onClick={() => setMonth(nextMonth(month))}
-          >
-            <ArrowRight size={15} />
-          </button>
-          <button
-            className="primary"
-            onClick={() => open({ kind: "transaction" })}
-          >
-            <Plus size={16} /> Add transaction
-          </button>
-        </div>
-      </header>
-      <div
-        className="workbench-overview-hero"
-        onPointerMove={
-          calm
-            ? undefined
-            : (event) => {
-                if (event.pointerType !== "mouse") return;
-                const rect = event.currentTarget.getBoundingClientRect();
-                lightX.set(
-                  ((event.clientX - rect.left) / rect.width - 0.5) * 56,
-                );
-                lightY.set(
-                  ((event.clientY - rect.top) / rect.height - 0.5) * 28,
-                );
-              }
-        }
-        onPointerLeave={() => {
-          lightX.set(0);
-          lightY.set(0);
-        }}
-      >
-        <motion.div
-          className="overview-contours"
-          aria-hidden="true"
-          style={calm ? undefined : { x: lightX, y: lightY }}
-        />
-        <section
-          className="workbench-hero-financials"
-          aria-label="Recorded monthly overview"
-        >
-          <div className="kpis">
-            {stats.map(({ label, value, tone, Icon, sub, action }) => (
-              <button
-                type="button"
-                className="card kpi studio-stat"
-                key={label}
-                data-tone={tone}
-                onClick={action}
-                aria-label={`${label}: ${value}. View details`}
-              >
-                <div className="kpi-label">
-                  <span>{label}</span>
-                  <span className={`space-tile ${tone}`}>
-                    <Icon />
-                  </span>
-                </div>
-                <div
-                  className={`kpi-value ${tone === "mint" ? "positive" : tone === "coral" || (tone === "violet" && sum.net < 0) ? "negative" : ""}`}
-                >
-                  {value}
-                </div>
-                {sub && <div className="kpi-sub">{sub}</div>}
-                <ArrowUpRight className="studio-stat-arrow" size={16} />
-              </button>
-            ))}
+            <h1 id="page-title" tabIndex={-1}>
+              Overview<span className="studio-title-dot">.</span>
+            </h1>
+            {last && (
+              <div className="overview-latest">
+                <span>
+                  Latest entry ·{" "}
+                  <time dateTime={last}>
+                    {dateText(last)}, {last.slice(0, 4)}
+                  </time>
+                </span>
+                {!last.startsWith(month) && (
+                  <button
+                    className="link-button latest-month-link"
+                    onClick={() => setMonth(last.slice(0, 7))}
+                  >
+                    Jump to month <ArrowRight size={13} />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
-        </section>
-        <div className="overview-commitments">
-          <BudgetCard expense={sum.expense} />
-          <button
-            type="button"
-            className="overview-installments"
-            onClick={() => navigate("installments")}
-            aria-label={`Installments / month: ${baht2(commitment)}. View details`}
+          <div className="overview-toolbar" data-page-enter="controls">
+            <div className="month-navigation">
+              <button
+                className="secondary"
+                aria-label="Previous month"
+                onClick={() => setMonth(nextMonth(month, -1))}
+              >
+                <ArrowLeft size={15} />
+              </button>
+              <MonthPicker
+                label="Overview month"
+                value={month}
+                onChange={setMonth}
+              />
+              <button
+                className="secondary"
+                aria-label="Next month"
+                onClick={() => setMonth(nextMonth(month))}
+              >
+                <ArrowRight size={15} />
+              </button>
+            </div>
+            <div className="overview-toolbar-actions">
+              <button
+                className="secondary"
+                onClick={() => open({ kind: "recap" })}
+              >
+                <FileImage size={16} /> Monthly recap
+              </button>
+              <button
+                className="primary"
+                onClick={() => open({ kind: "transaction" })}
+              >
+                <Plus size={16} /> Add transaction
+              </button>
+            </div>
+          </div>
+        </header>
+        <div className="overview-spread-body">
+          <div className="workbench-overview-hero" data-page-enter="lead">
+            <section
+              className="workbench-hero-financials"
+              aria-label="Recorded monthly overview"
+            >
+              <div className="kpis">
+                {stats.map(({ label, value, tone, Icon, sub, action }) => (
+                  <button
+                    type="button"
+                    className="card kpi studio-stat"
+                    key={label}
+                    data-tone={tone}
+                    onClick={action}
+                    aria-label={`${label}: ${value}. View details`}
+                  >
+                    <div className="kpi-label">
+                      <span>{label}</span>
+                      <span className={`space-tile ${tone}`}>
+                        <Icon />
+                      </span>
+                    </div>
+                    <div
+                      className={`kpi-value ${tone === "mint" ? "positive" : tone === "coral" || (tone === "violet" && sum.net < 0) ? "negative" : ""}`}
+                    >
+                      {value}
+                    </div>
+                    {sub && <div className="kpi-sub">{sub}</div>}
+                    <ArrowUpRight className="studio-stat-arrow" size={16} />
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+          <aside
+            className="overview-commitments"
+            data-page-enter="item"
+            aria-label="Budget and installment totals"
           >
-            <Timer size={17} />
-            <span>
-              <b>Installments / month</b>
-              <small>
-                {active.length} active {active.length === 1 ? "plan" : "plans"}
-              </small>
-            </span>
-            <strong>{baht2(commitment)}</strong>
-            <ArrowUpRight size={14} />
-          </button>
+            <BudgetCard expense={sum.expense} />
+            <button
+              type="button"
+              className="overview-installments"
+              onClick={() => navigate("installments")}
+              aria-label={`Installments / month: ${baht2(commitment)}. View details`}
+            >
+              <Timer size={17} />
+              <span>
+                <b>Installments / month</b>
+                <small>
+                  {active.length} active{" "}
+                  {active.length === 1 ? "plan" : "plans"}
+                </small>
+              </span>
+              <strong>{baht2(commitment)}</strong>
+              <ArrowUpRight size={14} />
+            </button>
+          </aside>
         </div>
       </div>
       <SetupChecklist />
-      <Reveal
-        className="space-overview-grid studio-flow-layout"
-        id="overview-cashflow"
-      >
-        <section className="studio-panel space-flow-card">
-          <CashFlowExplorer />
-        </section>
-        <ForecastPanel />
-      </Reveal>
-      <Reveal className="studio-section-label">
-        <span>SPENDING, IN PERSPECTIVE</span>
-        <i />
-        <span>{monthText(month)}</span>
-      </Reveal>
-      <Reveal className="space-overview-grid studio-spending-layout">
-        <CategoryExplorer rows={rows} />
-        <SpendingCalendar />
-      </Reveal>
-      <Reveal className="studio-section-label">
-        <span>YOUR EVERYDAY ACTIVITY</span>
-        <i />
-        <span>Entries & reminders</span>
-      </Reveal>
-      <Reveal
-        className="space-overview-grid studio-activity-layout"
-        id="overview-activity"
-      >
-        <RecentActivity rows={rows} />
-        <LiveCardSpending />
-      </Reveal>
-      <section className="card month-facts">
-        <div>
-          <span>Average / active day</span>
-          <b>{baht2(days.length ? sum.expense / days.length : 0)}</b>
-        </div>
-        <div>
-          <span>Days with activity</span>
-          <b>{days.length}</b>
-        </div>
-        <div>
-          <span>Tracked cards</span>
-          <b>{model.cards.length}</b>
-        </div>
-        <div>
-          <span>Highest spending day</span>
-          <b>
-            {days.length
-              ? `${days.slice().sort((a, b) => b.expense - a.expense)[0].date} · ${baht2(Math.max(...days.map((day) => day.expense)))}`
-              : "No spending yet"}
-          </b>
-        </div>
-      </section>
-      {model.data.cardPayments.length > 0 && <PaymentHistory />}
+      <OverviewGuide rows={rows} timeline={upcoming}>
+        <Reveal id="overview-cashflow" label="Cash flow report">
+          <section className="studio-panel space-flow-card">
+            <CashFlowExplorer />
+          </section>
+        </Reveal>
+        <Reveal
+          className="overview-spending-stack"
+          id="overview-spending-chapter"
+          label="Spending report"
+        >
+          <SpendingFlow rows={rows} />
+          <div className="space-overview-grid studio-spending-layout">
+            <CategoryExplorer rows={rows} previousRows={previousRows} />
+            <SpendingCalendar />
+          </div>
+        </Reveal>
+        <Reveal id="overview-activity" label="Activity report">
+          <div className="space-overview-grid studio-activity-layout">
+            <RecentActivity rows={rows} />
+            <LiveCardSpending />
+          </div>
+          <section className="card month-facts">
+            <div>
+              <span>Average / active day</span>
+              <b>{baht2(days.length ? sum.expense / days.length : 0)}</b>
+            </div>
+            <div>
+              <span>Days with activity</span>
+              <b>{days.length}</b>
+            </div>
+            <div>
+              <span>Tracked cards</span>
+              <b>{model.cards.length}</b>
+            </div>
+            <div>
+              <span>Highest spending day</span>
+              <b>
+                {days.length
+                  ? `${days.slice().sort((a, b) => b.expense - a.expense)[0].date} · ${baht2(Math.max(...days.map((day) => day.expense)))}`
+                  : "No spending yet"}
+              </b>
+            </div>
+          </section>
+          {model.data.cardPayments.length > 0 && <PaymentHistory />}
+        </Reveal>
+        <Reveal id="overview-upcoming" label="Upcoming payment timeline">
+          <PaymentTimeline timeline={upcoming} />
+        </Reveal>
+      </OverviewGuide>
     </>
   );
 }
@@ -614,121 +614,6 @@ function LiveCardSpending() {
         These are logged purchases. Statement balances and repayments are not
         inferred from them.
       </p>
-    </section>
-  );
-}
-function ForecastPanel() {
-  const { model, openCalendar, navigate, calm } = useApp();
-  const today = Finance.localDate(),
-    end = addDays(today, 29);
-  const renewals = model.renewals.upcoming(today);
-  const expected = Finance.money(
-    renewals.reduce((sum, item) => sum + item.subscription.amount, 0),
-  );
-  const entries = [
-    ...renewals.map(({ date, subscription }) => ({
-      id: `${subscription.id}:${date}`,
-      date,
-      name: subscription.name,
-      kind: "renewals" as const,
-      amount: subscription.amount,
-      siteIcon: subscription.siteIcon,
-    })),
-    ...model
-      .upcoming(today)
-      .filter((card) => card.date <= end)
-      .map((card) => ({
-        id: card.id,
-        date: card.date,
-        name: card.name,
-        kind: "cards" as const,
-        amount: null,
-      })),
-  ].sort((a, b) => a.date.localeCompare(b.date));
-  return (
-    <section
-      className="workbench-forecast"
-      aria-label="Upcoming renewals and card reminders"
-    >
-      <div className="forecast-top">
-        <span className="forecast-icon">
-          <Calendar size={20} />
-        </span>
-        <span className="studio-eyebrow">NEXT 30 DAYS</span>
-        <button
-          className="link-button forecast-today"
-          onClick={() => openCalendar()}
-          aria-label="Open calendar for today"
-        >
-          Today <ArrowUpRight size={14} />
-        </button>
-      </div>
-      <h3>Coming up</h3>
-      <p>Renewals and card payment dates.</p>
-      <div className="forecast-total">
-        <strong>{baht2(expected)}</strong>
-        <span>expected subscription charges</span>
-      </div>
-      {entries.length ? (
-        <div className="forecast-entries">
-          {entries.slice(0, 5).map((entry, index) => (
-            <motion.button
-              key={entry.id}
-              className="forecast-event"
-              initial={calm ? false : { opacity: 0.6, y: 5 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{
-                duration: calm ? 0 : 0.2,
-                delay: calm ? 0 : index * 0.025,
-              }}
-              onClick={() => openCalendar(entry.date, entry.kind)}
-            >
-              <span className={`forecast-dot ${entry.kind}`}>
-                {entry.kind === "renewals" ? (
-                  <RecordIcon
-                    site={entry.siteIcon}
-                    size={17}
-                    fallback={<Repeat2 size={15} />}
-                  />
-                ) : (
-                  <CreditCard size={15} />
-                )}
-              </span>
-              <span>
-                <b>{entry.name}</b>
-                <small>
-                  {dateText(entry.date)} ·{" "}
-                  {entry.kind === "cards"
-                    ? "Card reminder"
-                    : "Expected renewal"}
-                </small>
-              </span>
-              {entry.amount !== null ? (
-                <strong>{baht2(entry.amount)}</strong>
-              ) : (
-                <ArrowRight size={15} />
-              )}
-            </motion.button>
-          ))}
-        </div>
-      ) : (
-        <div className="forecast-empty">
-          <p>No dates coming up. Add a subscription to see renewals here.</p>
-          <button
-            className="link-button"
-            onClick={() => navigate("subscriptions")}
-          >
-            Track subscriptions <ArrowRight size={15} />
-          </button>
-        </div>
-      )}
-      <button
-        className="secondary forecast-calendar"
-        onClick={() => openCalendar(entries[0]?.date || today)}
-      >
-        Open calendar <ArrowRight size={16} />
-      </button>
     </section>
   );
 }

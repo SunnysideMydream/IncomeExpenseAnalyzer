@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { calendarItems, monthRange } from "../src/lib/calendar";
+import {
+  calendarItems,
+  monthRange,
+  paymentTimeline,
+} from "../src/lib/calendar";
 import {
   backupSource,
   createLedgerStore,
@@ -13,6 +17,7 @@ import {
   createRenewalIndex,
   monthlyEquivalent,
   plansInMonth,
+  subscriptionCharge,
 } from "../src/lib/recurring";
 import { Finance } from "../src/lib/finance";
 import type { Card, Plan, Subscription, Transaction } from "../src/types";
@@ -58,6 +63,53 @@ function seeded() {
 }
 
 describe("billing dates and estimates", () => {
+  it("uses split shares, the first paid trial date and an inclusive end date", () => {
+    const shared = sub({
+      trial: true,
+      amount: 120,
+      splitCount: 3,
+      endDate: "2026-02-28",
+    });
+    const index = createRenewalIndex([shared], []);
+    expect(subscriptionCharge(shared)).toBe(40);
+    expect(monthlyEquivalent(shared)).toBe(40);
+    expect(
+      index.between("2026-01-01", "2026-04-01").map((item) => item.date),
+    ).toEqual(["2026-01-31", "2026-02-28"]);
+    expect(index.next(shared.id, "2026-03-01")).toBeUndefined();
+    expect(
+      calendarItems(
+        "2026-02",
+        "renewals",
+        [],
+        [],
+        index.between("2026-02-01", "2026-02-28"),
+      )[0],
+    ).toMatchObject({ amount: 40 });
+  });
+  it("uses the default lead time, overrides and disabled reminders independently of the forecast", () => {
+    const index = createRenewalIndex(
+      [
+        sub({ id: "sub-default", startDate: "2026-02-25" }),
+        sub({ id: "sub-later", startDate: "2026-02-28", reminderDays: 7 }),
+        sub({
+          id: "sub-disabled",
+          startDate: "2026-02-22",
+          reminderDays: null,
+        }),
+      ],
+      [],
+    );
+    expect(
+      index.reminders("2026-02-22").map(({ subscription }) => subscription.id),
+    ).toEqual(["sub-default", "sub-later"]);
+    expect(
+      index
+        .reminders("2026-02-22", 0)
+        .map(({ subscription }) => subscription.id),
+    ).toEqual(["sub-later"]);
+    expect(index.upcoming("2026-02-22", 7)).toHaveLength(3);
+  });
   it("clamps short months without drifting from the original day", () => {
     const index = createRenewalIndex([sub()], []);
     expect(
@@ -132,6 +184,24 @@ describe("billing dates and estimates", () => {
 });
 
 describe("renewal recording and persistence", () => {
+  it("deletes a schedule and detaches the link while retaining the charge", () => {
+    const { store } = seeded();
+    const recorded = store.saveTransaction(expense({ renewal: link }));
+    store.deleteSubscription("sub-test");
+    store.reload();
+    expect(store.model().renewals.between("2026-01-01", "2026-04-01")).toEqual(
+      [],
+    );
+    expect(store.model().transactions[0]).toMatchObject({
+      id: recorded.id,
+      date: recorded.date,
+      expense: recorded.expense,
+    });
+    expect(store.model().transactions[0].renewal).toBeUndefined();
+    expect(
+      parseBackup(backupSource(store.getSnapshot())).subscriptions,
+    ).toEqual([]);
+  });
   it("does not write or seed subscriptions on startup, and adding one does not record money", () => {
     const storage = memory({ "mw-workspace": '{"mode":"fresh"}' });
     const store = createLedgerStore(storage, emptyWorkbook());
@@ -257,6 +327,62 @@ describe("renewal recording and persistence", () => {
 });
 
 describe("calendar keeps projected and recorded activity distinct", () => {
+  it("includes thirty dates over three months and sums only outstanding renewal shares", () => {
+    const card: Card = {
+      id: "due-31",
+      name: "Card",
+      last4: "1234",
+      color: "#6542A0",
+      dueDay: 31,
+      status: "Active",
+    };
+    const subscriptions = [
+      sub({
+        id: "sub-shared",
+        amount: 300,
+        splitCount: 3,
+        startDate: "2026-02-28",
+      }),
+      sub({
+        id: "sub-skipped",
+        startDate: "2026-02-01",
+        skippedDates: ["2026-02-01", "2026-03-01"],
+      }),
+      sub({ id: "sub-recorded", startDate: "2026-03-01" }),
+      sub({ id: "sub-outside", startDate: "2026-03-02" }),
+    ];
+    const renewals = createRenewalIndex(subscriptions, [
+      expense({
+        date: "2026-03-01",
+        renewal: { subscriptionId: "sub-recorded", scheduledFor: "2026-03-01" },
+      }),
+    ]).between("2026-01-30", "2026-03-02");
+    const timeline = paymentTimeline(
+      "2026-01-31",
+      [
+        card,
+        { ...card, id: "due-1", dueDay: 1 },
+        { ...card, id: "old", status: "Completed" },
+      ],
+      renewals,
+    );
+    expect(timeline.days).toHaveLength(30);
+    expect(timeline.start).toBe("2026-01-31");
+    expect(timeline.end).toBe("2026-03-01");
+    expect(timeline.renewalCount).toBe(1);
+    expect(timeline.renewalTotal).toBe(100);
+    expect(timeline.cardCount).toBe(4);
+    expect(
+      timeline.days
+        .filter(({ events }) => events.length)
+        .map(({ date, events }) => [date, events.map(({ kind }) => kind)]),
+    ).toEqual([
+      ["2026-01-31", ["card-due"]],
+      ["2026-02-01", ["card-due"]],
+      ["2026-02-28", ["renewal", "card-due"]],
+      ["2026-03-01", ["card-due"]],
+    ]);
+  });
   it("deduplicates a same-day logged charge from the all-events view and clamps card reminders", () => {
     const card: Card = {
       id: "card",

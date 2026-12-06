@@ -17,7 +17,7 @@ export default function Categories() {
     rows = model.transactions.filter((row) => row.date.startsWith(month));
   return (
     <>
-      <div className="toolbar">
+      <div className="toolbar" data-page-enter="controls">
         <div>
           <h2>Categories</h2>
           <p className="period">
@@ -29,7 +29,7 @@ export default function Categories() {
         </button>
       </div>
       {!model.categories.length ? (
-        <section className="card space-empty-state">
+        <section className="card space-empty-state" data-page-enter="item">
           <span className="space-empty-icon">
             <Tag />
           </span>
@@ -53,7 +53,7 @@ export default function Categories() {
           </button>
         </section>
       ) : (
-        <div className="category-board">
+        <div className="category-board" data-page-enter="item">
           {model.categories.map((name) => {
             const info = model.meta(name),
               used = rows.filter(
@@ -84,6 +84,7 @@ export default function Categories() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ type: "spring", bounce: 0, duration: 0.3 }}
                 className="category-tile"
+                data-scroll-reveal
                 key={name}
                 style={{ "--category-color": safeColor(info.color) } as CSSVars}
               >

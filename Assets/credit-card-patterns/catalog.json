@@ -1,0 +1,1320 @@
+[
+  {
+    "id": "bbl-m-legend",
+    "name": "M Legend",
+    "issuer": "Bangkok Bank",
+    "image": "bangkok-bank/bbl-m-legend.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "Bangkok Bank/card-face_bbl-m-legend_f.avif",
+    "layout": {
+      "chip": [
+        17,
+        43
+      ],
+      "owner": [
+        7,
+        87
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "contactless": [
+        14,
+        64
+      ],
+      "tier": "Infinite",
+      "portrait": false
+    }
+  },
+  {
+    "id": "bbl-m-live",
+    "name": "M Live",
+    "issuer": "Bangkok Bank",
+    "image": "bangkok-bank/bbl-m-live.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "Bangkok Bank/card-face_bbl-m-live_f.avif",
+    "layout": {
+      "chip": [
+        17,
+        43
+      ],
+      "owner": [
+        7,
+        87
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "contactless": [
+        14,
+        64
+      ],
+      "tier": "Platinum",
+      "portrait": false
+    }
+  },
+  {
+    "id": "bbl-m-luxe",
+    "name": "M Luxe",
+    "issuer": "Bangkok Bank",
+    "image": "bangkok-bank/bbl-m-luxe.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "Bangkok Bank/card-face_bbl-m-luxe_f.avif",
+    "layout": {
+      "chip": [
+        17,
+        43
+      ],
+      "owner": [
+        7,
+        87
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "contactless": [
+        14,
+        64
+      ],
+      "tier": "Signature",
+      "portrait": false
+    }
+  },
+  {
+    "id": "cardx-beyond",
+    "name": "Beyond",
+    "issuer": "CardX",
+    "image": "cardx/cardx-beyond.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "CardX/Card_X_BEYOND_1056x666_ad525c4cb5.png",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        10,
+        82
+      ],
+      "network": "mastercard",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  },
+  {
+    "id": "cardx-flex",
+    "name": "FLEX",
+    "issuer": "CardX",
+    "image": "cardx/cardx-flex.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "CardX/Card_X_FLEX_1056x666_1697a3d870.png",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        8,
+        83
+      ],
+      "network": "mastercard",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  },
+  {
+    "id": "cardx-jcb-platinum",
+    "name": "JCB Platinum",
+    "issuer": "CardX",
+    "image": "cardx/cardx-jcb-platinum.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "CardX/Card_X_JCB_PLATINUM_Horizontal_1056x666_362cd573d4.png",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        20,
+        87
+      ],
+      "network": "jcb",
+      "ink": "#0b3855",
+      "portrait": false
+    }
+  },
+  {
+    "id": "cardx-up2me",
+    "name": "UP 2 ME",
+    "issuer": "CardX",
+    "image": "cardx/cardx-up2me.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "CardX/Card_X_UP_2_ME_Horizontal_1056x666_009fc5af4d.png",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        7,
+        83
+      ],
+      "network": "mastercard",
+      "ink": "#6a3046",
+      "portrait": false
+    }
+  },
+  {
+    "id": "cardx-ultra",
+    "name": "Ultra",
+    "issuer": "CardX",
+    "image": "cardx/cardx-ultra.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "CardX/new_ultra_item_image_1863x1174px_3fb8ef693f.png",
+    "layout": {
+      "chip": [
+        17,
+        41
+      ],
+      "owner": [
+        7,
+        83
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-amway",
+    "name": "Amway",
+    "issuer": "KBank",
+    "image": "kbank/kbank-amway.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/amway-card.jpg",
+    "layout": {
+      "chip": [
+        14,
+        51
+      ],
+      "owner": [
+        7,
+        82
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "contactless": [
+        91,
+        51
+      ],
+      "tier": "Platinum",
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-line-points",
+    "name": "LINE POINTS",
+    "issuer": "KBank",
+    "image": "kbank/kbank-line-points.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/card_linepoints.jpg",
+    "layout": {
+      "chip": [
+        84,
+        57
+      ],
+      "owner": [
+        8,
+        89
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "tier": "Platinum",
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-the-premier",
+    "name": "The Premier",
+    "issuer": "KBank",
+    "image": "kbank/kbank-the-premier.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/card_premier.jpg",
+    "layout": {
+      "chip": [
+        17,
+        41
+      ],
+      "owner": [
+        8,
+        85
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "tier": "Signature",
+      "netInk": "#22456e",
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-wisdom-private",
+    "name": "The Wisdom Private Banking",
+    "issuer": "KBank",
+    "image": "kbank/kbank-wisdom-private.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/card_wisdom-inf-pb.jpg",
+    "layout": {
+      "chip": [
+        16,
+        44
+      ],
+      "owner": [
+        7,
+        90
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "metal": "gold",
+      "tier": "Infinite",
+      "netInk": "#ce9e4e",
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-wisdom-infinite",
+    "name": "The Wisdom Visa Infinite",
+    "issuer": "KBank",
+    "image": "kbank/kbank-wisdom-infinite.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/card_wisdom-inf.jpg",
+    "layout": {
+      "chip": [
+        16,
+        38
+      ],
+      "owner": [
+        7,
+        91
+      ],
+      "network": "visa",
+      "ink": "#412b22",
+      "metal": "gold",
+      "tier": "Infinite",
+      "netInk": "#fae58e",
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-wisdom-signature",
+    "name": "The Wisdom Visa Signature",
+    "issuer": "KBank",
+    "image": "kbank/kbank-wisdom-signature.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/card_wisdom.jpg",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        7,
+        91
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "tier": "Signature",
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-jcb",
+    "name": "JCB Platinum",
+    "issuer": "KBank",
+    "image": "kbank/kbank-jcb.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/jcb-card_440x280-2.jpg",
+    "layout": {
+      "chip": [
+        13,
+        36
+      ],
+      "owner": [
+        7,
+        80
+      ],
+      "network": "jcb",
+      "ink": "#F6F5F6",
+      "contactless": [
+        93,
+        36
+      ],
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-mastercard-platinum",
+    "name": "Mastercard Platinum",
+    "issuer": "KBank",
+    "image": "kbank/kbank-mastercard-platinum.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/mastercard-platinum.jpg",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        7,
+        83
+      ],
+      "network": "mastercard",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-one-siam-signature",
+    "name": "ONE SIAM Visa Signature",
+    "issuer": "KBank",
+    "image": "kbank/kbank-one-siam-signature.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/one-siam-card-signature.jpg",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        7,
+        87
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "contactless": [
+        91,
+        39
+      ],
+      "tier": "Signature",
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-one-siam-platinum",
+    "name": "ONE SIAM Visa Platinum",
+    "issuer": "KBank",
+    "image": "kbank/kbank-one-siam-platinum.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/one-siam-card.jpg",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        7,
+        87
+      ],
+      "network": "visa",
+      "ink": "#353944",
+      "contactless": [
+        91,
+        39
+      ],
+      "tier": "Platinum",
+      "netInk": "#fff",
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-the-passion",
+    "name": "The Passion",
+    "issuer": "KBank",
+    "image": "kbank/kbank-the-passion.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/passion-card.jpg",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        8,
+        79
+      ],
+      "network": "visa",
+      "ink": "#38262a",
+      "tier": "Signature",
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-plustinum",
+    "name": "PLUSTINUM",
+    "issuer": "KBank",
+    "image": "kbank/kbank-plustinum.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/plustinum-card.jpg",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        8,
+        87
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-blue",
+    "name": "Blue Credit Card",
+    "issuer": "KBank",
+    "image": "kbank/kbank-blue.webp",
+    "width": 632,
+    "height": 1000,
+    "source": "KBank/ptt-card.jpg",
+    "layout": {
+      "chip": [
+        42,
+        81
+      ],
+      "owner": [
+        7,
+        70
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "portrait": true,
+      "contactless": [
+        84,
+        71
+      ],
+      "tier": "Platinum"
+    }
+  },
+  {
+    "id": "kbank-shopee",
+    "name": "Shopee",
+    "issuer": "KBank",
+    "image": "kbank/kbank-shopee.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/shopee-card.jpg",
+    "layout": {
+      "chip": [
+        17,
+        43
+      ],
+      "owner": [
+        6,
+        60
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "contactless": [
+        92,
+        42
+      ],
+      "tier": "Platinum",
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-unionpay",
+    "name": "UnionPay Platinum",
+    "issuer": "KBank",
+    "image": "kbank/kbank-unionpay.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/union-card.jpg",
+    "layout": {
+      "chip": [
+        17,
+        43
+      ],
+      "owner": [
+        7,
+        86
+      ],
+      "network": "unionpay",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-visa-platinum",
+    "name": "Visa Platinum",
+    "issuer": "KBank",
+    "image": "kbank/kbank-visa-platinum.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/visa-card.jpg",
+    "layout": {
+      "chip": [
+        17,
+        43
+      ],
+      "owner": [
+        7,
+        85
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "contactless": [
+        89,
+        43
+      ],
+      "portrait": false
+    }
+  },
+  {
+    "id": "kbank-xpress-cash",
+    "name": "Xpress Cash",
+    "issuer": "KBank",
+    "image": "kbank/kbank-xpress-cash.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KBank/xpreecash-card.png",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        8,
+        85
+      ],
+      "network": "unionpay",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  },
+  {
+    "id": "krungsri-central-the1",
+    "name": "Central The 1 REDZ",
+    "issuer": "Krungsri",
+    "image": "krungsri/krungsri-central-the1.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "Krungsri/GCS-card-T1_444x305px_REDZ.webp",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        7,
+        86
+      ],
+      "network": "mastercard",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  },
+  {
+    "id": "krungsri-exclusive",
+    "name": "Krungsri Exclusive",
+    "issuer": "Krungsri",
+    "image": "krungsri/krungsri-exclusive.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "Krungsri/KCC_KSE.webp",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        7,
+        85
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "tier": "Signature",
+      "netInk": "#e7b77b",
+      "portrait": false
+    }
+  },
+  {
+    "id": "krungsri-first-choice",
+    "name": "First Choice Visa",
+    "issuer": "Krungsri",
+    "image": "krungsri/krungsri-first-choice.webp",
+    "width": 632,
+    "height": 1000,
+    "source": "Krungsri/WEB-Card-2025_KSC-KFV-366x269.png",
+    "layout": {
+      "chip": [
+        45,
+        81
+      ],
+      "owner": [
+        8,
+        65
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "portrait": true,
+      "contactless": [
+        19,
+        81
+      ],
+      "tier": "Platinum"
+    }
+  },
+  {
+    "id": "ktc-jcb-platinum",
+    "name": "JCB Platinum",
+    "issuer": "KTC",
+    "image": "ktc/ktc-jcb-platinum.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KTC/KTC-JCB-PLATINUM-newdesign.webp",
+    "layout": {
+      "chip": [
+        16,
+        44
+      ],
+      "owner": [
+        5,
+        76
+      ],
+      "network": "jcb",
+      "ink": "#303236",
+      "netInk": "#e0e2de",
+      "networkTone": "foil",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ktc-jcb-ultimate",
+    "name": "JCB Ultimate",
+    "issuer": "KTC",
+    "image": "ktc/ktc-jcb-ultimate.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KTC/KTC-JCB-ULTIMATE-newdesign.webp",
+    "layout": {
+      "chip": [
+        16,
+        44
+      ],
+      "owner": [
+        5,
+        76
+      ],
+      "network": "jcb",
+      "ink": "#F6F5F6",
+      "netInk": "#d7d7d1",
+      "networkTone": "foil",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ktc-proud-mastercard",
+    "name": "PROUD Mastercard",
+    "issuer": "KTC",
+    "image": "ktc/ktc-proud-mastercard.webp",
+    "width": 632,
+    "height": 1000,
+    "source": "KTC/KTC-PROUD-New-1-600x829.webp",
+    "layout": {
+      "chip": [
+        58,
+        16
+      ],
+      "owner": [
+        9,
+        76
+      ],
+      "network": "mastercard",
+      "ink": "#F6F5F6",
+      "portrait": true,
+      "contactless": [
+        90,
+        16
+      ]
+    }
+  },
+  {
+    "id": "ktc-proud-unionpay",
+    "name": "PROUD UnionPay",
+    "issuer": "KTC",
+    "image": "ktc/ktc-proud-unionpay.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KTC/ktc-proud-unionpay.png",
+    "layout": {
+      "chip": null,
+      "owner": [
+        6,
+        76
+      ],
+      "network": "unionpay",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ktc-visa-infinite",
+    "name": "Visa Infinite",
+    "issuer": "KTC",
+    "image": "ktc/ktc-visa-infinite.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KTC/KTC-VISA-INFINITE.webp",
+    "layout": {
+      "chip": [
+        16,
+        44
+      ],
+      "owner": [
+        5,
+        87
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "tier": "Infinite",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ktc-visa-platinum",
+    "name": "Visa Platinum",
+    "issuer": "KTC",
+    "image": "ktc/ktc-visa-platinum.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KTC/KTC-VISA-PLATINUM-newdesign.webp",
+    "layout": {
+      "chip": [
+        16,
+        44
+      ],
+      "owner": [
+        5,
+        87
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "tier": "Platinum",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ktc-visa-signature",
+    "name": "Visa Signature",
+    "issuer": "KTC",
+    "image": "ktc/ktc-visa-signature.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KTC/KTC-VISA-SIGNATURE-newdesign.webp",
+    "layout": {
+      "chip": [
+        16,
+        44
+      ],
+      "owner": [
+        5,
+        87
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "tier": "Signature",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ktc-x-visa-signature",
+    "name": "X Visa Signature",
+    "issuer": "KTC",
+    "image": "ktc/ktc-x-visa-signature.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KTC/KTC-X-VISA-SIGNATURE.webp",
+    "layout": {
+      "chip": [
+        16,
+        44
+      ],
+      "owner": [
+        5,
+        88
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "tier": "Signature",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ktc-x-world-rewards",
+    "name": "X World Rewards Mastercard",
+    "issuer": "KTC",
+    "image": "ktc/ktc-x-world-rewards.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KTC/KTC-X-WORLD-REWARDS-MASTERCARD-newdesign.webp",
+    "layout": {
+      "chip": [
+        16,
+        44
+      ],
+      "owner": [
+        5,
+        76
+      ],
+      "network": "mastercard",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ktc-unionpay-diamond",
+    "name": "UnionPay Asia Prestige Diamond",
+    "issuer": "KTC",
+    "image": "ktc/ktc-unionpay-diamond.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KTC/KTC_-_UNIONPAY_AP_DIAMOND_512x324_.webp",
+    "layout": {
+      "chip": [
+        16,
+        44
+      ],
+      "owner": [
+        5,
+        78
+      ],
+      "network": "unionpay",
+      "ink": "#F6F5F6",
+      "netInk": "#d7dbdf",
+      "networkTone": "foil",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ktc-royal-orchid-plus",
+    "name": "Royal Orchid Plus World Mastercard",
+    "issuer": "KTC",
+    "image": "ktc/ktc-royal-orchid-plus.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "KTC/KTC_ROYAL_-_ORCHID_PLUS_WORLD_MASTERCARD_512x324px.png",
+    "layout": {
+      "chip": [
+        16,
+        45
+      ],
+      "owner": [
+        5,
+        77
+      ],
+      "network": "mastercard",
+      "ink": "#F6F5F6",
+      "netInk": "#d6dbdf",
+      "networkTone": "foil",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ttb-disney",
+    "name": "Disney Visa Platinum",
+    "issuer": "ttb",
+    "image": "ttb/ttb-disney.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "TTB/14866b6b-b4ef-4fd8-9177-890198fe67e5.webp",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        6,
+        86
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "tier": "Platinum",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ttb-so-chill",
+    "name": "so chill",
+    "issuer": "ttb",
+    "image": "ttb/ttb-so-chill.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "TTB/1ec23554-ca03-464e-adab-4e6e22b4032c.webp",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        31,
+        62
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ttb-absolute",
+    "name": "absolute",
+    "issuer": "ttb",
+    "image": "ttb/ttb-absolute.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "TTB/273f5494-7d59-4bb1-8749-1113c2337b3a.png",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        7,
+        87
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "tier": "Signature",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ttb-so-smart",
+    "name": "so smart",
+    "issuer": "ttb",
+    "image": "ttb/ttb-so-smart.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "TTB/505bad00-21f5-4f01-abc0-076c1b048526.webp",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        28,
+        61
+      ],
+      "network": "visa",
+      "ink": "#213442",
+      "netInk": "#f5f9f8",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ttb-so-fast",
+    "name": "so fast",
+    "issuer": "ttb",
+    "image": "ttb/ttb-so-fast.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "TTB/f3f0a3ea-a0fd-477a-981a-628d51970828.png",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        32,
+        55
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  },
+  {
+    "id": "ttb-flash",
+    "name": "flash",
+    "issuer": "ttb",
+    "image": "ttb/ttb-flash.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "TTB/flash-card.png",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        32,
+        55
+      ],
+      "network": "none",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  },
+  {
+    "id": "uob-cash-plus",
+    "name": "Cash Plus",
+    "issuer": "UOB",
+    "image": "uob/uob-cash-plus.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "UOB/uob-cash-plus.png",
+    "layout": {
+      "chip": null,
+      "owner": [
+        6,
+        86
+      ],
+      "network": "none",
+      "ink": "#233136",
+      "portrait": false
+    }
+  },
+  {
+    "id": "uob-krisflyer-world",
+    "name": "KrisFlyer World",
+    "issuer": "UOB",
+    "image": "uob/uob-krisflyer-world.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "UOB/uob-krisflyer-world-card.jpg",
+    "layout": {
+      "chip": [
+        18,
+        42
+      ],
+      "owner": [
+        8,
+        85
+      ],
+      "network": "mastercard",
+      "ink": "#F6F5F6",
+      "metal": "gold",
+      "portrait": false
+    }
+  },
+  {
+    "id": "uob-krisflyer-world-elite",
+    "name": "KrisFlyer World Elite",
+    "issuer": "UOB",
+    "image": "uob/uob-krisflyer-world-elite.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "UOB/uob-krisflyer-world-elite-card.jpg",
+    "layout": {
+      "chip": [
+        18,
+        42
+      ],
+      "owner": [
+        8,
+        85
+      ],
+      "network": "mastercard",
+      "ink": "#F6F5F6",
+      "metal": "gold",
+      "networkTone": "foil",
+      "netInk": "#d3d8db",
+      "portrait": false
+    }
+  },
+  {
+    "id": "uob-lazada",
+    "name": "Lazada",
+    "issuer": "UOB",
+    "image": "uob/uob-lazada.webp",
+    "width": 632,
+    "height": 1000,
+    "source": "UOB/uob-lazada-credit-card.jpg",
+    "layout": {
+      "chip": [
+        42,
+        83
+      ],
+      "owner": [
+        9,
+        71
+      ],
+      "network": "mastercard",
+      "ink": "#F6F5F6",
+      "portrait": true
+    }
+  },
+  {
+    "id": "uob-makro",
+    "name": "Makro",
+    "issuer": "UOB",
+    "image": "uob/uob-makro.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "UOB/uob-makro-credit-card-1.jpg",
+    "layout": {
+      "chip": [
+        16,
+        41
+      ],
+      "owner": [
+        6,
+        88
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "tier": "Platinum",
+      "portrait": false
+    }
+  },
+  {
+    "id": "uob-one",
+    "name": "One",
+    "issuer": "UOB",
+    "image": "uob/uob-one.webp",
+    "width": 632,
+    "height": 1000,
+    "source": "UOB/uob-one-card.jpg",
+    "layout": {
+      "chip": [
+        42,
+        82
+      ],
+      "owner": [
+        8,
+        69
+      ],
+      "network": "mastercard",
+      "ink": "#303745",
+      "portrait": true
+    }
+  },
+  {
+    "id": "uob-premier",
+    "name": "Premier",
+    "issuer": "UOB",
+    "image": "uob/uob-premier.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "UOB/uob-premier-master-card.jpg",
+    "layout": {
+      "chip": [
+        18,
+        43
+      ],
+      "owner": [
+        6,
+        86
+      ],
+      "network": "mastercard",
+      "ink": "#273040",
+      "portrait": false
+    }
+  },
+  {
+    "id": "uob-privi-miles",
+    "name": "PRVI Miles",
+    "issuer": "UOB",
+    "image": "uob/uob-privi-miles.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "UOB/uob-privi-miles-card.jpg",
+    "layout": {
+      "chip": [
+        17,
+        42
+      ],
+      "owner": [
+        7,
+        86
+      ],
+      "network": "visa",
+      "ink": "#F6F5F6",
+      "tier": "Infinite",
+      "portrait": false
+    }
+  },
+  {
+    "id": "uob-simple",
+    "name": "Simple",
+    "issuer": "UOB",
+    "image": "uob/uob-simple.webp",
+    "width": 632,
+    "height": 1000,
+    "source": "UOB/uob-simple-card.jpg",
+    "layout": {
+      "chip": [
+        41,
+        82
+      ],
+      "owner": [
+        8,
+        67
+      ],
+      "network": "mastercard",
+      "ink": "#F6F5F6",
+      "portrait": true
+    }
+  },
+  {
+    "id": "uob-world",
+    "name": "World",
+    "issuer": "UOB",
+    "image": "uob/uob-world.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "UOB/uob-world-card-1.jpg",
+    "layout": {
+      "chip": [
+        16,
+        40
+      ],
+      "owner": [
+        7,
+        87
+      ],
+      "network": "mastercard",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  },
+  {
+    "id": "uob-zenith",
+    "name": "Zenith",
+    "issuer": "UOB",
+    "image": "uob/uob-zenith.webp",
+    "width": 1000,
+    "height": 632,
+    "source": "UOB/uob-zenith-card.jpg",
+    "layout": {
+      "chip": [
+        16,
+        40
+      ],
+      "owner": [
+        6,
+        86
+      ],
+      "network": "none",
+      "ink": "#F6F5F6",
+      "portrait": false
+    }
+  }
+]

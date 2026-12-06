@@ -16,7 +16,7 @@ import {
   PLAN_GLYPH_GROUPS,
   type CoverFrame,
 } from "../lib/appearance";
-import { PLAN_PHOTO_TYPES, preparePlanCover } from "../lib/cover-photo";
+import { COVER_PHOTO_TYPES, prepareCoverPhoto } from "../lib/cover-photo";
 import { PlanArtwork } from "./PlanArtwork";
 import { GlyphIcon } from "./RecordIcon";
 import { SiteIconField, type useSiteIcon } from "./SiteIconField";
@@ -119,7 +119,7 @@ export function PlanAppearance({
     setError("");
     onPreparing(true);
     try {
-      const coverPhoto = await preparePlanCover(file);
+      const coverPhoto = await prepareCoverPhoto(file);
       if (request.current === version)
         onChange((current) => ({
           ...current,
@@ -216,7 +216,7 @@ export function PlanAppearance({
               ref={fileInput}
               id="plan-cover-file"
               type="file"
-              accept={PLAN_PHOTO_TYPES.join(",")}
+              accept={COVER_PHOTO_TYPES.join(",")}
               aria-label="Installment cover photo"
               hidden
               onChange={(event) => void upload(event)}

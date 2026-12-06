@@ -1,6 +1,6 @@
 # Moneywise — Project Notes
 
-Last updated 2026-11-11
+Last updated 2026-11-22
 
 ## Project goal
 
@@ -19,7 +19,7 @@ The app now supports a fresh personal workspace: **Clear data → optionally dow
 ### 1. Monthly overview
 
 - Select a month to review.
-- Review net balance, income, spending, budget usage, and installment commitments directly beneath the month controls. The budget ring follows the selected month's actual spending. The Coming up panel summarizes the next 30 days of expected renewals and card reminders.
+- Review net balance, income, spending, budget usage, and installment commitments directly beneath the month controls. Scroll through Cash flow, Spending, and Activity to see the selected month, then explore the 30-day timeline from today.
 - View income, spending, net balance, and tracked card count.
 - Compare monthly workbook card-payment totals by card, review the highest payment, and explore total or selected-card trends.
 - Browse card-payment months independently from the main overview month; separate workbook payment totals from card-tagged transaction spending.
@@ -36,27 +36,35 @@ The app now supports a fresh personal workspace: **Clear data → optionally dow
 ### 2. Transactions
 
 - Add income or expense transactions.
-- Choose a date, amount, category, optional card, and note.
+- Import a THB statement from CSV, TSV, XLSX, or a text PDF. Confirm the statement type, select its bank account or card and review the mapped rows before saving. A text PDF requires a saved destination.
+- Compare imported totals by bank for the selected month. Filter transactions by statement bank and inspect the bank and masked account ending in day details.
+- Choose a date, amount, category, payment method, and note. New entries preselect the default bank account when there is no card or account selected in the current workflow.
 - View transactions as a daily summary so a busy day is represented by one readable row.
 - View monthly totals.
 - Paginate daily activity.
 - Open day details to see the individual transactions recorded for that date.
 - Edit, duplicate, or delete any local transaction or imported daily record; Undo the most recent deletion until the next transaction change or reload.
-- Search by note, category, card name, or date; combine type, category, and payment filters.
+- Search by note, category, account name, card name, or date. Combine type, category, payment and statement bank filters.
 - Sort days newest-first, oldest-first, or highest-spending-first.
 - Export matching records to CSV, including exact amounts, category breakdowns, and notes.
 - Monthly overview, ledger totals, and card spending now derive from the same effective transaction records, including edits and deletions.
+
+### Bank accounts
+
+- Create an account with a nickname, bank, last four or five digits if available, and two gradient colors. The Account cover preview updates while editing.
+- Choose the default in **Accounts**. Each account shows recorded income, spending, and net activity for the selected month, with links to add a transaction, open account activity, or import its statement.
+- Archive or restore an account with the history linked throughout. If the default is archived, an active account takes over. Account records and defaults are carried in Moneywise backups.
 
 ### 3. Cards
 
 - Select the wallet month above the card sections. A section with one card shows recorded monthly purchases, daily-volume bars, recent entries, and an activity link. **Open card calendar** passes the chosen month to Calendar and selects the Cards filter.
 
-- Display tracked cards in separate **Credit cards** and **Cash cards** sections, with counts and add actions. Existing cards default to credit; choose the type in the add/edit form. Credit cards use circular patterns, while cash cards use polygon facets.
-- Choose gradient start and end colors, each with independent HEX input, presets, and RGB sliders. Three-digit HEX values are accepted and expanded. Both colors and the selected card pattern appear in the live preview and remain saved when the card is edited or restored from backup.
+- Display tracked cards in separate **Credit cards** and **Cash cards** sections. Both types support brushed metal, prism glass, and contour finishes. Each card uses a compact face with larger lettering, centered digits, and a reflective layer that follows the pointer.
+- Choose gradient start and end colors, each with HEX input, presets, and RGB sliders. The gradient and finish appear in the live preview and travel with backups.
 - Store a friendly card name and mock last four digits.
-- Store card status and payment due day.
-- Hover over the card artwork to reveal the back. Touch users can tap the artwork, and keyboard users can focus the card and press Enter. The separate Reveal control shows recorded purchases on the front.
-- Preview the card design before saving.
+- Save the optional statement closing day and payment due day on a credit card or cash card. **Simulate purchase** estimates the applicable statement, billing period, and due date from the purchase or posting date. The estimate includes purchases posted on the closing day. It rolls a due day into the next month when the calculated date falls on or before the statement closes. [KBank statement definitions](https://www.kasikornbank.com/th/Download/Level4_doc/CreditCardManual.pdf)
+- Hover for 160 ms to start the flip. Touch users can tap, and keyboard users can focus the card and press Enter. The separate Reveal control shows purchases below the card.
+- Preview a gradient, a personal image, a studio design, or one of 56 illustrated patterns across seven issuers. Zoom and position uploads inside the frame. Each pattern is drawn from shapes, curves, textures, and lettering in `Assets/credit-card-patterns/source` while the reference images live in `Assets/Cards`. The card name and masked ending appear on the back, and the live editor previews both faces in landscape or portrait.
 - Choose a translucent Mastercard, Visa, UnionPay, or JCB mark in the live preview, or select No network mark. Older cards use the original Mastercard-style mark until edited.
 - Use the themed color controls in either light or dark mode; invalid HEX values prevent saving.
 - View card spending by month.
@@ -64,10 +72,11 @@ The app now supports a fresh personal workspace: **Clear data → optionally dow
 - Open a card's filtered transaction history from its spending chip. In Calendar, select a date to see purchases or add an expense on that day.
 - View monthly recorded purchase totals, transaction counts, and the number of cards used. These represent logged purchases, not a reconciled bank statement balance.
 - Due days are stored independently and clamp to the last day of shorter months; the overview lists upcoming dates from today.
+- Delete a card from its editor. Its reminders stop and existing purchases keep their historical card label.
 
 ### 4. Installments
 
-- Add and edit installment plans.
+- Add, edit, and delete installment plans. Deleting a plan also removes its pin and tracked progress.
 - Select a term from `1, 3, 4, 6, 10, 12, 15, 18, 24, 36 months`.
 - Select a monthly interest rate from `0%, 0.59%, 0.65%, 0.69%, 0.74%`.
 - Automatically calculate monthly payment without interest.
@@ -84,6 +93,7 @@ The app now supports a fresh personal workspace: **Clear data → optionally dow
 
 - Create new categories.
 - Edit category name, type, and color.
+- Delete a category to remove it from new entry choices. Recorded allocations retain the label for reporting and filtering.
 - Support `Expense`, `Income`, and `Both` category types.
 - Reuse category colors in charts, summaries, and visual indicators.
 - Add an optional starter set after a fresh start, or create categories individually.
@@ -92,44 +102,53 @@ The app now supports a fresh personal workspace: **Clear data → optionally dow
 
 ### 6. Calendar
 
-- Switch between a full month and a chronological agenda. Filter to transactions, renewals, or card activity. Select a date or an agenda event to open its day drawer.
-- The drawer keeps gross expenses, income, and net cash flow visible while you browse Activity, Cards, and Renewals. Card entries show recorded day and month purchases, masked digits, and any reminder on that date. The drawer links to the corresponding editors and can start an expense or a subscription for the selected date.
+- Switch between a month grid and a chronological agenda. Selecting a date opens a panel that slides into a separate column on the right. On phones the panel appears below the calendar. Both views remain interactive while the panel is open.
+- The panel shows gross expenses, income, net cash flow, card purchases, reminders, and renewal events. Select a subscription from the grid, agenda, or panel to edit it. **Review charge** opens the occurrence workflow.
 - Recorded income and spending have their own totals. Expected renewals have a separate forecast, card due dates appear as reminders, and installment estimates appear by month because the plan records a month instead of a due day.
-- On a focused date, use arrows to move by days or weeks, Home and End for the week, and Page Up or Page Down for months. Enter opens the drawer and Escape returns focus to the calendar. On phones, event markers keep the grid readable and the drawer uses the available width.
+- On a focused date, use arrows to move by days or weeks, Home and End for the week, and Page Up or Page Down for months. Enter opens the panel. Escape within Calendar closes it and returns focus to the trigger.
 
 ### 7. Subscriptions
 
-- Add a name, amount, first charge date, frequency, category, and optional payment method or note. Edit, pause, or archive a schedule from the tracker.
+- Add a name, amount, first charge date, frequency, category, and optional payment method. The editor supports a free trial, equal split by headcount, an inclusive last billable date, notes, and custom or default reminder timing. Pause, archive, or delete a schedule from its editor. Recorded expenses survive deletion.
+- **Next charge** shows the month and day prominently. Forecasts and suggested expenses use your rounded share of a split charge. In-app reminders use the default from Settings unless the subscription overrides or disables them.
 - Weekly, monthly, quarterly, and yearly forecasts use the first charge as the anchor. A schedule anchored on the 31st moves to the last day of a short month and returns to the 31st where available.
 - Review the interactive 30-day forecast. From a renewal, record an expense, link an existing local expense, or skip the occurrence. A skipped occurrence can be restored. The original amount and date of a linked expense remain authoritative for the ledger.
 - Enter an optional website in the subscription or installment editor to reuse its icon in Calendar, details, and search. Lookups send the hostname to Icon Horse and save a small PNG locally. A failed lookup keeps the fallback and offers a retry. [Icon Horse](https://icon.horse/)
 - Month and agenda views follow patterns from Monarch and Rocket Money. Confirmation, linking, and skipping follow the scheduled-entry workflow in Actual Budget. [Monarch recurring calendar](https://help.monarch.com/hc/en-us/articles/4890751141908-Tracking-Recurring-Expenses-and-Bills) · [Rocket Money recurring views](https://help.rocketmoney.com/en/articles/3117398-where-can-i-view-my-subscriptions-and-bills) · [Actual Budget schedules](https://actualbudget.org/docs/schedules/)
 
-### 8. Visual experience
+### 8. Settings and accounts
+
+- Save or load a backup, clear the open ledger, set the default subscription reminder, and open workspace preferences from Settings.
+- Connect a Supabase project for email registration, sign-in, and password reset. The same project recognizes your account from different browsers. Guest and signed-in ledgers are scoped to their own browser storage. The setup guide is in [README.md](README.md#connect-your-supabase-project).
+
+### 9. Visual experience
 
 - A persistent desktop rail groups ledger views and management tools. On mobile, a compact header and scrollable tabs keep the active page in reach. Bookmarkable routes work with browser Back and Forward.
-- Self-hosted Inter pairs a larger type scale with clear supporting labels. Directional page springs, a moving navigation highlight, and a budget marker respond to actual navigation and values. Calm mode and system reduced motion simplify these effects.
-- A localized violet and mint background drifts behind the workspace and follows a fine pointer through two springs. The theme switch uses a short reveal anchored at the switch when the browser supports View Transitions. The Calendar drawer enters and exits on the same edge. [Apple Designing Fluid Interfaces](https://developer.apple.com/videos/play/wwdc2018/803/) · [Wix Studio loop animation](https://support.wix.com/en/article/studio-editor-adding-a-loop-animation)
+- Self-hosted Inter pairs a larger type scale with clear supporting labels. Directional page swipes, a moving navigation highlight, and a budget marker respond to actual navigation and values. Calm mode and system reduced motion simplify these effects.
+- A localized violet and mint background drifts behind the workspace and follows a fine pointer through two springs. The theme switch uses a short reveal anchored at the switch when the browser supports View Transitions. [Apple Designing Fluid Interfaces](https://developer.apple.com/videos/play/wwdc2018/803/) · [Wix Studio loop animation](https://support.wix.com/en/article/studio-editor-adding-a-loop-animation)
 - A cohesive light/dark palette, violet accents, restrained translucent header, solid readable panels, larger amounts, and stronger supporting-text contrast.
 - React/TypeScript adaptation of every supplied component family; see `ASSET-INTEGRATION.md` for the source-to-feature map. Original downloads remain intact; adapted TSX components are compiled by Vite.
 - Global search (Ctrl/Cmd K) groups pages and records and adds shortcuts for income, expenses, and today's Calendar. Arrow keys move through results while focus stays in the search field. A card match scrolls to the correct wallet card after that page loads. [beUI Command Palette](https://beui.dev/components/blocks/command-palette)
 - The compact Overview pairs large amounts with a pointer-responsive contour background and an adjacent budget gauge. The effect uses local CSS and Motion and stays still in Calm mode. [Refero finance layouts](https://styles.refero.design/style/367c0c6e-73a7-441c-a8ff-91d139ac60dc) · [Scroll Shaders contour references](https://scrollshaders.com/) · [60fps finance motion](https://60fps.design/shots/revolut-card-ready-animation)
 - An optional photographic welcome opens from the rail or workspace settings and links directly to the main workflows.
-- 3D wallet flips, purchase visibility controls, gold chip artwork, and circular/polygon patterns; hidden faces are inert for keyboard users.
+- 3D wallet flips, purchase visibility controls, and gold chip artwork. The hidden face becomes interactive only after the visible face settles.
 - Product-style installment cards with saved pins, progress, edit/details, and manual payment actions.
 - Numbered daily pagination and keyboard-accessible context menus for day/transaction actions.
 - Themed selects with keyboard selection, type-to-find, Escape handling, and focus restoration; segmented controls retain a moving selected marker.
 - Color-coded day details and category chips; a centered SVG sun/moon switch.
 - Workspace name, reading density, and reduced-motion preferences persist and travel with backups.
-- Motion springs and shared-layout indicators with system/per-workspace reduced-motion handling. Pages enter without retaining outgoing interactive routes; calm pages and dialogs switch directly. Previous bubble, GSAP, ASCII and stacked glass layers remain on disk but are not loaded.
+- Motion springs and shared-layout indicators handle local interactions. GSAP handles directional navigation and staggered arrivals. The outgoing route becomes inert during the swipe. Calm pages and dialogs switch directly.
 
 ## Current implementation
 
-The active application is now **React + TypeScript + Vite**. It still deploys as a static website; there is no API/database/authentication service.
+The active application is **React + TypeScript + Vite**. The frontend deploys as a static site and can connect directly to a configured Supabase Auth project.
 
 - `index.html` / `src/main.tsx` — React entry, local snapshot loading and startup error handling.
-- `src/App.tsx` — responsive rail and topbar, theme, save/load/clear actions, global navigation, and lazy-loaded pages.
-- `src/pages/` — Overview, Transactions, Calendar, Cards, Subscriptions, Installments, and Categories.
+- `src/App.tsx` — responsive rail and topbar, theme, and global navigation.
+- `src/components/WorkspacePages.tsx` — lazy page loading, interruptible GSAP swipes, and each page's arrival timeline.
+- `src/lib/scroll.ts` — Lenis document scrolling, shared GSAP timing, and per-page ScrollTrigger reveals that clean up on exit.
+- `src/pages/` — Overview, Transactions, Calendar, Cards, Subscriptions, Installments, Categories, and Settings.
+- `src/auth.tsx` and `src/components/AccountSettings.tsx` — optional Supabase session, registration, sign-in, and password recovery.
 - `src/context.tsx` / `src/lib/model.ts` / `src/types.ts` — typed shared store, compatible selectors, storage operations, backup validation and rollback.
 - `src/lib/recurring.ts` / `src/lib/calendar.ts` / `src/lib/routes.ts` — recurrence math, calendar events, and hash routes.
 - `finance-core.js` — original integer-cent math, stable transaction identities, validation, filters and CSV; shared with the original tests.
@@ -138,6 +157,9 @@ The active application is now **React + TypeScript + Vite**. It still deploys as
 - `src/components/shadcnspace/` — genuine React adaptations of the supplied card, text, splash and pagination components.
 - `space.css`, `src/styles.css`, `src/studio.css`, and `src/workbench.css` — shadcnspace foundation, React bindings, editorial design, and responsive workbench refinements.
 - `src/components/CashFlowExplorer.tsx`, `SpendingInsights.tsx`, `Reveal.tsx` and `src/lib/charts.ts` — interactive real-data charts, proportional allocations, daily heatmap and motion boundaries.
+- `src/components/OverviewTerrain.tsx`, `src/components/OverviewGuide.tsx`, and `src/overview.css` — original D3 contour artwork, editorial monthly spread, and sticky chapter navigation with previews from recorded data.
+- `src/components/BalanceArtwork.tsx` and `src/lib/balance-sculpture.ts` — pointer-responsive Three.js ribbon in the optional Welcome, loaded as a separate chunk with a CSS fallback.
+- `src/components/CategoryChange.tsx`, `MonthlyRecap.tsx`, and `src/lib/recap.ts` — month-over-month allocation comparison, transaction drill-through, and an in-browser PNG recap.
 - `src/components/WelcomePage.tsx` / `Assets/moneywise-welcome.png` — optional photographic welcome with real workspace totals and direct page/entry actions. It is lazy-loaded and never gates startup; open Welcome on desktop or Replay welcome in the footer.
 - `data.json` — unchanged published workbook snapshot, bundled as a local build asset.
 - `Assets/shadcnspace asset/` — preserved original examples; see `ASSET-INTEGRATION.md`.
@@ -158,7 +180,7 @@ User-created changes are stored in browser `localStorage` using these keys:
 - `mw-card-overrides` — edits to imported card records.
 - `mw-plan-overrides` — edits to imported installment records.
 - `mw-theme` — selected light or dark mode.
-- `mw-workspace` — workspace mode (`workbook` or `fresh`), fresh-start timestamp, profile name, reading density, motion preference, and pinned installment IDs; included in backups so restoring a fresh ledger does not revive workbook records.
+- `mw-workspace` — workspace mode (`workbook` or `fresh`), fresh-start timestamp, profile name, reading density, motion and sound preferences, and pinned installment IDs. It travels with backups so a fresh ledger restores in fresh mode.
 - `mw-budgets` — spending limit keyed by month.
 - `mw-category-aliases` — persistent category rename mappings used when displaying and exporting earlier records.
 - `mw-subscriptions` — optional recurring plans, their statuses, and skipped dates. A recorded renewal link is part of its transaction in `mw-tx`.
@@ -167,13 +189,47 @@ The application does not currently write changes back to the source Excel workbo
 
 For local Windows development, double-click `Start-Preview.cmd` to start or reuse the preview at `http://localhost:8766/`. `Start-Preview.ps1` uses installed Node.js or the bundled Codex Node runtime and starts the local Vite CLI. Run `pnpm install --frozen-lockfile` once before launching. The **Moneywise Local Preview** shortcut, installed by `Set-PreviewStartup.ps1`, runs the same quiet launcher at Windows sign-in. Run the installer with `-Remove` to disable startup for this account.
 
-Use the header's **Save data** control to export these user changes as a portable `savedata.js` backup. **Load data** imports that file after confirmation and replaces the browser's current saved changes. The backup is a strict data-only JavaScript wrapper; the app parses it as text and never executes the imported file. When supported, the browser save picker lets the user choose the destination; otherwise it downloads to the browser's configured download folder.
+Use **Settings → Data & backups → Save data** to export a portable `savedata.js` backup. **Load data** imports it after confirmation and replaces the open browser ledger. The app reads the data-only JavaScript wrapper as text. When the browser supports a save picker, it can prompt for the destination. Otherwise it uses the browser's download folder.
 
 Exports use the v2 data-only JavaScript wrapper and include workspace mode, budgets, category aliases, transaction overrides, and subscriptions. Earlier v1 and v2 backups restore with an empty tracker if the subscription key is absent. V1 defaults to workbook mode if workspace settings are absent. Import checks the wrapper against the payload version, validates before writing, and attempts rollback if storage fails. Use CSV for spreadsheets and Save data for restorable backups.
 
 Imported transaction IDs use the source date plus its occurrence on that date. Local legacy entries receive index-based IDs that are persisted before mutation. Keep the source snapshot stable: changing the ordering of multiple source rows on the same date requires an explicit ID migration.
 
 ## Completed issues and solutions
+
+### Statement import and bank totals
+
+The importer reads local files, including password-protected text PDFs, and supports Thai and English transaction columns and Buddhist-era dates. The editor allows a choice of worksheet, date format, deposit and withdrawal columns, or a signed amount column. Running balances help identify questionable rows. PDF recognition uses text positions and table headings. CSV or XLSX is suitable for scanning-only PDFs and unfamiliar formats. [KBank sample statement](https://www.kasikornbank.com/en/personal/Digital-banking/statement/Documents/eStatement-Current_Portrait_Edm_EN.pdf) · [SCB historical statement guide](https://www.scb.co.th/getmedia/32601a9d-2b8b-45c7-91cf-a4966c14f5bf/account-summary-historical-statement.pdf)
+
+The ledger writes the selected rows in a batch. Each row has a bank label, an optional four-digit account ending, and a fingerprint so a second import can identify matching rows. Transfers can be excluded in the preview. The bank filter and monthly summaries use these same saved transactions.
+
+### Monthly story, payment timeline, and card artwork
+
+The sticky Overview preview changes through cash flow, spending, activity, and upcoming dates. ScrollTrigger separates the spending ribbons by proportion, and named categories link to their matching transactions in the selected month. The 30-day timeline uses the same renewal and due-day rules as Calendar. It totals scheduled renewal shares and links each event to its date and filter.
+
+The Wallet and its editor share the same card face. Four studio designs ship in `Assets/card-art/` and 56 illustrated issuer patterns ship in `Assets/credit-card-patterns/`. A saved card stores a stable artwork ID or a compressed local upload with its framing. Each issuer pattern defines its own placement for the chip and card details. The studio styles link to their design references. [KBank PLUSTINUM](https://www.kasikornbank.com/th/personal/creditcard/pages/plustinum.aspx) · [SCB PLANET](https://www.scb.co.th/th/personal-banking/cards/prepaid-cards/planet-scb-card) · [Krungsri NOW Platinum](https://www.krungsricard.com/th/product/creditcard/now) · [KTC JCB Platinum](https://www.ktc.co.th/credit-card/generic/ktc-jcb-platinum)
+
+### Smooth document scrolling and section reveals
+
+Lenis eases wheel input on the main document and follows the same animation clock as GSAP. Page and report jumps use the scroll controller so they can take over from an in-progress glide. ScrollTrigger reveals sections as they enter the viewport and links Overview's contours to scroll position. Nested lists, menus, editors, and touch gestures scroll natively. Calm and system reduced motion disable the new effects. [Lenis integration](https://github.com/darkroomengineering/lenis#gsap-scrolltrigger) · [ScrollTrigger](https://gsap.com/docs/v3/Plugins/ScrollTrigger/)
+
+### Editorial overview and scroll-led previews
+
+The monthly balance, budget and installments share an outlined grid over original topographic lines. GSAP reveals page titles after a swipe, and Overview's contour drifts as you scroll. The report index uses native sticky positioning. As you scroll, its preview switches between monthly net, category allocations, and the days with the most records. Each chapter has a stationary scroll target so its heading stays visible as the content animates. The index is the compact version of the layout on narrower screens. [Abatable](https://abatable.com/) · [Abatable design case study](https://www.ethansuero.com/work/abatable/)
+
+### Visual hierarchy, category comparisons, and monthly recap
+
+Overview now gives monthly balance its own reading space and puts budget and installment amounts in a separate strip. The Three.js ribbon follows spring-driven cursor input, and a CSS illustration covers small screens, unavailable WebGL, and reduced motion. Navigation and scroll reveals leave content readable during short transitions. Cards reuse their reflection springs for a small perspective tilt.
+
+The category mosaic uses D3's squarified treemap. Compare aligns category allocations by identity across the selected and preceding calendar months, keeps real categories separate from unallocated spending, and drills into the matching month in Transactions. The recap uses the same recorded data as Overview and renders a local PNG. The optional save chime is stored in workspace preferences and plays after the record saves. [D3 hierarchy](https://github.com/d3/d3-hierarchy) · [Three.js](https://github.com/mrdoob/three.js) · [LottieFiles motion design](https://github.com/LottieFiles/motion-design-skill)
+
+### Record removal, calendar layout, and account setup
+
+Editors now confirm deletions and remove the record from future choices and schedules. The ledger retains the amounts and names needed to read historical transactions. Deleting a schedule detaches the renewal link from each recorded expense. Deleting a workbook card or plan records its removal in the workspace so the bundled snapshot does not reintroduce it.
+
+The Calendar previously opened day information in a modal covering the grid. The day panel now uses its own layout column or a stacked region, so the grid, filters, and agenda remain usable. The main subscription links open their editors while the occurrence actions remain available through **Review charge**.
+
+Settings now owns backup, reset, preferences, and account actions. The hosted identity provider supplies cross-device credentials. Workspace data remains local, scoped by the signed-in user, and transfers through backups.
 
 ### Overview and search took extra steps
 
@@ -474,12 +530,12 @@ Recommended next step:
 
 ### Search and settings scope
 
-Header search and Ctrl/Cmd K search pages, transactions, cards, subscriptions, plans, and categories. A transaction result opens the selected day in the ledger. Workspace preferences provide a local name, comfortable or compact density, and fluid or calm motion. Data & settings provides a data summary and save, load, and clear controls. The footer retains this access on mobile.
+Header search and Ctrl/Cmd K search pages, transactions, cards, subscriptions, plans, and categories. A transaction result opens the selected day in the ledger. Workspace preferences provide a local name, comfortable or compact density, and fluid or calm motion. Settings groups account access, backup and reset controls, and preferences.
 
 ### Other workflows still need a dedicated pass
 
 - Category renaming now resolves through a saved alias map; a future Excel re-export would need to apply that map to source cells.
-- Card due-day reminders support short months, but full statement cycles, bank statement import, outstanding balances, and repayment reconciliation are still future work.
+- Card due-day reminders support short months. Bank and card statements can be imported. Calculation of a live outstanding balance and reconciliation of repayments and refunds are future work.
 - Subscription schedules are local forecasts. You confirm each charge before it becomes an expense. Bank feeds, reconciliation, and multi-device sync are outside the current workspace.
 - Installment progress is manual and separate from transaction entries; first-month schedules are planning information rather than proof of payment.
 - Transaction, card, plan, category, subscription, budget, and reset writes use snapshot and rollback handling. Browser storage remains subject to clearing and available space.
@@ -488,7 +544,7 @@ Header search and Ctrl/Cmd K search pages, transactions, cards, subscriptions, p
 
 React/TypeScript are compiled by Vite to `dist/`. Run `pnpm build` before static hosting; do not publish raw `src/main.tsx` using the former branch-root Pages setting. The prepared workflow requires GitHub Pages Source = GitHub Actions. No live GitHub setting or deployment was changed during migration.
 
-Runtime dependencies are bundled locally. There is still no database, authentication, bank connection or server API. Multi-device sync remains a separate future architecture decision.
+Runtime dependencies are bundled locally. Optional Supabase Auth serves account identity. Financial records use browser storage and portable backups.
 
 ### Bubble asset licensing
 
@@ -499,6 +555,59 @@ Before distributing a future proprietary or differently licensed version, replac
 The supplied ASCII Glitch Ripple folder does not contain a separate license or attribution file. Confirm its source and distribution terms before publishing the repository. It is retained as a reference and is not loaded by the current shell.
 
 ## Validation completed
+
+### 2026-12-01 Illustrated card patterns
+
+- Recreated 56 separate Canvas illustrations across seven issuers. Each catalog entry links to the supplied reference and defines its own card-detail layout. The illustration source lives beside the generated WebPs.
+- Compared the illustrations with the supplied assets and checked that all 56 distinct WebPs ship in the production build. Inspected the landscape and portrait cards with sample nicknames and numbers in the local wallet.
+- The production build, **74 data checks**, and **52 browser scenarios** passed. The wallet tests verify editable digits and network marks over the same pattern, portrait flips, saved artwork IDs, and custom uploads.
+
+### 2026-11-25 Bank accounts, card artwork, and statement routing
+
+- The production build, **74 data checks**, **52 browser scenarios across nine pages**, and simulated sign-in flow passed.
+- Checked all 56 optimized WebP faces against the supplied reference set. The browser test checks the issuer filter, portrait proportions, and artwork persistence.
+- Verified that the default account preselects on new transactions, older records keep their prior payment method, and an archived account retains its history after reload and backup.
+- Tested a password-protected bank PDF and a synthetic card PDF. The previews verified account deposits and withdrawals, rejected a card statement aimed at a bank account or mismatched card, excluded card adjustments, and prevented duplicate imports.
+
+### 2026-11-22 Statement import and bank totals
+
+- The production build, **69 data checks**, **49 production-browser scenarios**, and simulated account flow passed. The old ledger and backup scenarios passed across all eight pages.
+- Synthetic files verified Thai CSV dates, a password-protected PDF, and a multi-sheet workbook. Browser checks covered the preview totals, optional transfer exclusion, duplicate detection, bank filtering, and the ledger before and after confirmation.
+- Data checks covered balance reconciliation, source metadata in backups, and an invalid row leaving the batch unsaved. Reviewed the local preview with sample records in light desktop and dark mobile layouts.
+
+### 2026-11-18 Monthly story, payment timeline, and card artwork
+
+- The production build, **61 data checks**, **47 production-browser scenarios**, and simulated account flow passed. The browser suite covered all eight pages, legacy records, backup restore, and GitHub Pages paths.
+- Verified scroll-driven spending ribbons, category links to Transactions, and keyboard navigation on the 30-day timeline at 320 px. A separate date-range check covered three calendar months, split renewal charges, and short-month card dates.
+- Verified live catalog and upload previews, image framing after reload, and artwork in backups. The payment-history card picker expands in the report so the comparison totals remain reachable.
+
+### 2026-11-17 Lenis and ScrollTrigger
+
+- The production build, **59 data checks**, **45 production-browser scenarios**, and simulated Supabase account flow passed. The browser suite verified all eight pages, existing ledgers, and backup restore.
+- The new checks sampled intermediate wheel positions, verified that the Overview contours follow scroll, and watched ledger rows reveal and clear their animation styles. Welcome kept its own scroll position, and a live reduced-motion change restored native page scrolling.
+- Separate browser checks verified native touch scrolling at 390 px and independent wheel scrolling inside the transaction editor's allocation list.
+
+### 2026-11-17 Editorial overview and chapter navigation
+
+- The production build, **59 data checks**, and **43 production-browser scenarios** passed. The chapter test checks preview changes during native scrolling, keyboard focus, the report position below sticky controls at 320 pixels, and static contour artwork in reduced motion.
+- Reviewed the Overview in both themes at desktop and narrow widths. The simulated Supabase account flow and the existing navigation swipes across all eight pages passed.
+
+### 2026-11-16 Directional page transitions
+
+- **42 production-browser scenarios** passed. The new check sampled animation frames across all eight routes at 320 pixels. It verified both swipe directions, staggered calendar weeks, a reversed swipe, a single mounted route, and immediate switching with reduced motion.
+- A separate browser run verified that a keyboard drill-through focuses the new page heading and captured the swipes with sample ledger data. The production build, **59 data checks**, and the simulated account flow also passed.
+
+### 2026-11-16 Overview, motion, and exports
+
+- **59 data and calculation checks** passed, including separate identities for named categories and unallocated spending, exact monthly recap totals, and backup round-trips with the optional sound preference.
+- **41 production-browser scenarios** passed across the eight pages. New scenarios cover category comparison and drill-through at 320 pixels, a valid 1200 × 1080 PNG download and reduced motion, and successful-save sound feedback.
+- Verified the WebGL fallback with a refused context and a failed renderer download. The CSS artwork and monthly recap remained available in both cases.
+
+### 2026-11-12 Settings, records, Calendar, and statement simulator
+
+- The production build and **57 data checks** passed. The suite covers deletion with history retained, backup restore, reminder windows, split amounts, and statement cutoffs across month ends and year boundaries.
+- **38 production-browser scenarios** verified all eight pages. New checks covered every record deletion, the inline Calendar and direct subscription links, the statement simulator, subscription settings, and the backup controls under Settings.
+- The account suite passed registration, PKCE confirmation and recovery, sign-in across two disposable browser profiles, and local workspace separation against a simulated Supabase service. Live registration awaits the project's URL and publishable key.
 
 ### 2026-11-11 Overview and command palette
 
@@ -601,7 +710,7 @@ The supplied ASCII Glitch Ripple folder does not contain a separate license or a
 
 ## Suggested next milestones
 
-1. Add bank statement import, statement periods, and repayment reconciliation to Cards.
+1. Add statement-period summaries and repayment reconciliation to Cards.
 2. Add optional category budgets alongside the existing monthly budget.
 3. Extend the confirmed subscription workflow to recurring income and other repeating entries.
 4. Link actual installment payments to transaction entries without double-counting.

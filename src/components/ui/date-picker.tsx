@@ -140,6 +140,7 @@ export function DatePicker({
         <Popover.Content
           ref={panel}
           className="date-picker-popover"
+          data-lenis-prevent
           aria-label={
             mode === "month"
               ? `Choose month for ${label}`

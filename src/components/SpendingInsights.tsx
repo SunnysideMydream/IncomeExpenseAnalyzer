@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import {
+  ArrowLeftRight,
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
@@ -18,10 +19,19 @@ import {
 import { allocations, mosaic } from "../lib/charts";
 import type { CSSVars, Transaction } from "../types";
 import { SectionHeading } from "./common";
+import { CategoryChange } from "./CategoryChange";
 
-export function CategoryExplorer({ rows }: { rows: Transaction[] }) {
+export function CategoryExplorer({
+  rows,
+  previousRows,
+}: {
+  rows: Transaction[];
+  previousRows: Transaction[];
+}) {
   const { model, month, navigate, setFilters, calm } = useApp();
-  const [presentation, setPresentation] = useState<"mosaic" | "ring">("mosaic");
+  const [presentation, setPresentation] = useState<
+    "mosaic" | "ring" | "change"
+  >("mosaic");
   const [selected, setSelected] = useState<string | null>(null);
   const { entries, total, expense, overallocated } = allocations(rows);
   const active = entries.find((entry) => entry.name === selected) || entries[0];
@@ -63,7 +73,11 @@ export function CategoryExplorer({ rows }: { rows: Transaction[] }) {
     >
       <SectionHeading
         title="Where your money goes"
-        description={`${monthText(month)} · ${entries.length} spending categories`}
+        description={
+          presentation === "change"
+            ? "Recorded spending by category"
+            : `${monthText(month)} · ${entries.length} spending categories`
+        }
         action={
           <div
             className="chart-style-switch"
@@ -84,10 +98,24 @@ export function CategoryExplorer({ rows }: { rows: Transaction[] }) {
             >
               <PieChart size={17} />
             </button>
+            <button
+              className="category-compare-toggle"
+              aria-pressed={presentation === "change"}
+              onClick={() => setPresentation("change")}
+            >
+              <ArrowLeftRight size={15} /> Compare
+            </button>
           </div>
         }
       />
-      {entries.length ? (
+      {presentation === "change" ? (
+        <CategoryChange
+          key={month}
+          entries={entries}
+          previousRows={previousRows}
+          overallocated={overallocated}
+        />
+      ) : entries.length ? (
         <>
           {presentation === "mosaic" ? (
             <div
@@ -205,7 +233,11 @@ export function CategoryExplorer({ rows }: { rows: Transaction[] }) {
               )}
             </strong>
           </div>
-          <div className="allocation-list" aria-label="Category amounts">
+          <div
+            className="allocation-list"
+            aria-label="Category amounts"
+            data-lenis-prevent
+          >
             {entries.map((entry) => (
               <div
                 className={`allocation-row ${active?.name === entry.name && selected !== groupName ? "is-selected" : ""}`}

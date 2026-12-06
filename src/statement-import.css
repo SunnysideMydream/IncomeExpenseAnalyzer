@@ -1,0 +1,288 @@
+.statement-import-modal.react-modal {
+  width: min(58rem, 100%);
+}
+.statement-import {
+  display: grid;
+  gap: 0.9rem;
+}
+.statement-upload {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.85rem;
+  align-items: center;
+  border: 1px dashed var(--line);
+  border-radius: 0.85rem;
+  padding: 1rem;
+  background: var(--surface-soft);
+}
+.statement-upload[data-dragging="true"] {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+.statement-file-icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  aspect-ratio: 1;
+  border-radius: 0.7rem;
+  color: var(--primary);
+  background: var(--primary-light);
+}
+.statement-upload div,
+.statement-field,
+.statement-summary div {
+  display: grid;
+  gap: 0.28rem;
+  min-width: 0;
+}
+.statement-upload strong,
+.statement-review-head h3 {
+  overflow-wrap: anywhere;
+}
+.statement-upload div span,
+.statement-field > span,
+.statement-review-head p,
+.statement-preview-name small,
+.statement-review-status,
+.statement-privacy,
+.statement-busy {
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+.statement-privacy {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}
+.statement-privacy svg {
+  flex-shrink: 0;
+  color: var(--primary);
+}
+.statement-password {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.7rem;
+}
+.statement-config,
+.statement-review {
+  display: grid;
+  min-width: 0;
+  gap: 0.85rem;
+}
+.statement-config fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+}
+.statement-config legend {
+  padding: 0 0.34rem;
+  font-size: 0.89rem;
+  font-weight: 640;
+}
+.statement-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+.statement-config fieldset > p {
+  margin: 0.65rem 0;
+}
+.statement-config fieldset > p:first-of-type {
+  margin-top: 0;
+}
+.statement-config fieldset > .statement-field-grid + p {
+  margin: 0.65rem 0 0;
+}
+.statement-detected {
+  color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.statement-omitted {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.58rem;
+  background: var(--surface-soft);
+}
+.statement-field input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.65rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.58rem;
+  background: var(--surface);
+  color: var(--ink);
+  box-sizing: border-box;
+  font: inherit;
+}
+.statement-field .ui-select-trigger {
+  width: 100%;
+  min-width: 0;
+}
+.statement-source-preview {
+  margin-top: 0.45rem;
+  font-size: 0.77rem;
+}
+.statement-source-preview summary {
+  cursor: pointer;
+  font-weight: 630;
+  padding-block: 0.36rem;
+  color: var(--primary);
+}
+.statement-source-grid {
+  max-height: 13rem;
+  overflow: auto;
+}
+.statement-source-grid table {
+  margin: 0;
+  white-space: nowrap;
+  font-size: 0.72rem;
+}
+.statement-source-grid td,
+.statement-source-grid th {
+  max-width: 18rem;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.statement-review-head,
+.statement-review-controls,
+.statement-pagination,
+.statement-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.52rem 0.7rem;
+}
+.statement-review-head h3,
+.statement-review-head p,
+.statement-review-status,
+.statement-busy {
+  margin: 0;
+}
+.statement-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.48rem;
+}
+.statement-summary[data-kind="card"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.statement-summary div {
+  padding: 0.62rem;
+  border-radius: 0.62rem;
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+}
+.statement-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.23rem;
+  color: var(--muted);
+  font-size: 0.73rem;
+}
+.statement-summary strong {
+  font-size: clamp(0.85rem, 2vw, 1.22rem);
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.statement-warning {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.53rem;
+  border: 1px solid color-mix(in srgb, var(--negative) 28%, var(--line));
+  background: color-mix(in srgb, var(--negative) 8%, var(--surface));
+  color: var(--ink);
+  font-size: 0.79rem;
+  line-height: 1.45;
+}
+.statement-issues {
+  margin: 0;
+  padding: 0.4rem 1.2rem;
+  color: var(--muted);
+  max-height: 7rem;
+  overflow: auto;
+}
+.statement-review-controls label {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  color: var(--muted);
+  font-size: 0.77rem;
+}
+.statement-review input[type="checkbox"] {
+  accent-color: var(--primary);
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+}
+.statement-preview-list {
+  display: grid;
+  border-block: 1px solid var(--line);
+}
+.statement-preview-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  min-width: 0;
+  gap: 0.65rem;
+  padding: 0.6rem 0.3rem;
+  cursor: pointer;
+}
+.statement-preview-row + .statement-preview-row {
+  border-top: 1px solid var(--line);
+}
+.statement-preview-row[data-existing="true"] {
+  background: var(--surface-soft);
+}
+.statement-preview-name {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.statement-preview-name b,
+.statement-preview-row > strong {
+  font-size: 0.84rem;
+  line-height: 1.25;
+}
+.statement-preview-row > strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  max-width: 16ch;
+  overflow-wrap: anywhere;
+}
+.statement-pagination {
+  justify-content: center;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.statement-actions {
+  justify-content: end;
+}
+@media (max-width: 550px) {
+  .statement-upload {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 0.7rem;
+    gap: 0.55rem;
+  }
+  .statement-upload button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .statement-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .statement-summary div {
+    padding: 0.45rem;
+  }
+  .statement-summary svg {
+    display: none;
+  }
+}

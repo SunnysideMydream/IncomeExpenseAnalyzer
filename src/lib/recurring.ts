@@ -16,6 +16,8 @@ export const CADENCES: Record<BillingCadence, string> = {
 };
 const monthSteps = { monthly: 1, quarterly: 3, yearly: 12 };
 const dayMs = 86_400_000;
+export const DEFAULT_REMINDER_DAYS = 3;
+export const MAX_REMINDER_DAYS = 30;
 const utcDay = (value: string) => Date.parse(value + "T00:00:00Z");
 const monthIndex = (value: string) =>
   Number(value.slice(0, 4)) * 12 + Number(value.slice(5, 7)) - 1;
@@ -49,11 +51,17 @@ export function dateText(date: string, style: "short" | "long" = "short") {
     ...(style === "long" ? { weekday: "long", year: "numeric" } : {}),
   });
 }
+export function subscriptionCharge(
+  subscription: Pick<Subscription, "amount" | "splitCount">,
+) {
+  return Finance.money(subscription.amount / (subscription.splitCount || 1));
+}
+
 export function monthlyEquivalent(
-  subscription: Pick<Subscription, "amount" | "cadence">,
+  subscription: Pick<Subscription, "amount" | "cadence" | "splitCount">,
 ) {
   return (
-    subscription.amount *
+    subscriptionCharge(subscription) *
     (subscription.cadence === "weekly"
       ? 52 / 12
       : 1 / monthSteps[subscription.cadence])
@@ -67,13 +75,14 @@ function* datesFrom(
   from: string,
 ): Generator<string> {
   const anchor = subscription.startDate;
+  const lastDate = subscription.endDate || "9999-12-31";
   if (!Finance.validDate(anchor) || !Finance.validDate(from)) return;
   if (subscription.cadence === "weekly") {
     const step = 7 * dayMs;
     let time =
       utcDay(anchor) +
       Math.max(0, Math.ceil((utcDay(from) - utcDay(anchor)) / step)) * step;
-    const end = utcDay("9999-12-31");
+    const end = utcDay(lastDate);
     for (; time <= end; time += step)
       yield new Date(time).toISOString().slice(0, 10);
     return;
@@ -92,6 +101,7 @@ function* datesFrom(
     index += step
   ) {
     const date = monthDay(fromMonthIndex(index), anchorDay);
+    if (date > lastDate) break;
     if (date >= from) yield date;
   }
 }
@@ -137,6 +147,23 @@ export function validateSubscription(
       throw Error("Invalid subscription details.");
   if (sub.siteIcon !== undefined && !isSiteIcon(sub.siteIcon))
     throw Error("Invalid subscription website icon.");
+  if (sub.trial !== undefined && typeof sub.trial !== "boolean")
+    throw Error("Invalid free-trial setting.");
+  if (
+    sub.splitCount !== undefined &&
+    (!Number.isInteger(sub.splitCount) ||
+      sub.splitCount < 2 ||
+      sub.splitCount > 100 ||
+      subscriptionCharge(sub) <= 0)
+  )
+    throw Error("Enter 2–100 people and a share of at least ฿0.01.");
+  if (
+    sub.endDate !== undefined &&
+    (!Finance.validDate(sub.endDate) || sub.endDate < sub.startDate)
+  )
+    throw Error("Choose an end date on or after the first charge.");
+  if (sub.reminderDays != null && !isReminderDays(sub.reminderDays))
+    throw Error(`Reminder days must be from 0 to ${MAX_REMINDER_DAYS}.`);
   if (
     sub.skippedDates !== undefined &&
     (!Array.isArray(sub.skippedDates) ||
@@ -144,6 +171,15 @@ export function validateSubscription(
       new Set(sub.skippedDates).size !== sub.skippedDates.length)
   )
     throw Error("Invalid skipped renewal dates.");
+}
+
+export function isReminderDays(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= MAX_REMINDER_DAYS
+  );
 }
 export function validateSubscriptions(
   value: unknown,
@@ -230,6 +266,23 @@ export function createRenewalIndex(
     upcoming: (from = Finance.localDate(), days = 30) =>
       between(from, addDays(from, days - 1)).filter(
         (item) => item.status === "scheduled",
+      ),
+    reminders: (
+      from = Finance.localDate(),
+      defaultDays = DEFAULT_REMINDER_DAYS,
+    ) =>
+      between(from, addDays(from, MAX_REMINDER_DAYS)).filter(
+        ({ status, date, subscription }) => {
+          const lead =
+            subscription.reminderDays === undefined
+              ? defaultDays
+              : subscription.reminderDays;
+          return (
+            status === "scheduled" &&
+            lead !== null &&
+            date <= addDays(from, lead)
+          );
+        },
       ),
   };
 }

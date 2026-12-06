@@ -1,23 +1,38 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { LayoutGroup, motion } from "motion/react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   PanelRightOpen,
   Plus,
+  X,
 } from "lucide-react";
 import { useApp } from "../context";
+import { scrollWorkspaceTo } from "../lib/scroll";
 import {
   CalendarEvent,
   eventMeta,
   siteForEvent,
 } from "../components/CalendarEvent";
 import { RecordIcon } from "../components/RecordIcon";
+import { CalendarDetails } from "../components/CalendarDetails";
 import { MonthPicker } from "../components/common";
 import { Segmented } from "../components/ui/segmented";
 import { baht2, Finance, monthText, nextMonth } from "../lib/finance";
-import { addDays, calendarDays, dateText, monthDay } from "../lib/recurring";
+import {
+  addDays,
+  calendarDays,
+  dateText,
+  monthDay,
+  subscriptionCharge,
+} from "../lib/recurring";
 import { calendarItems, monthRange, type CalendarItem } from "../lib/calendar";
 import type { CalendarDetailSection, CalendarFilter } from "../types";
 
@@ -32,7 +47,19 @@ const filters: { value: CalendarFilter; label: string }[] = [
 export default function Calendar() {
   const { calendar, setCalendar, model, open, calm } = useApp();
   const [mode, setMode] = useState<"month" | "agenda">("month");
+  const [detailSection, setDetailSection] =
+    useState<CalendarDetailSection | null>(null);
+  const showDetails = detailSection !== null;
   const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const detailPanel = useRef<HTMLElement>(null);
+  const detailTrigger = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!showDetails) return;
+    const panel = detailPanel.current;
+    panel?.focus({ preventScroll: true });
+    if (panel && panel.getBoundingClientRect().top > window.innerHeight - 140)
+      scrollWorkspaceTo(panel, !calm);
+  }, [showDetails, calm]);
   const { date, filter } = calendar;
   const month = date.slice(0, 7),
     today = Finance.localDate();
@@ -40,7 +67,13 @@ export default function Calendar() {
     const [start, end] = monthRange(month);
     const rows = model.transactions.filter((row) => row.date.startsWith(month));
     const renewals = model.renewals.between(start, end);
-    const events = calendarItems(month, filter, rows, model.cards, renewals);
+    const events = calendarItems(
+      month,
+      filter,
+      rows,
+      model.activityCards,
+      renewals,
+    );
     const days = new Map<string, CalendarItem[]>();
     for (const item of events) {
       const group = days.get(item.date) || [];
@@ -65,7 +98,10 @@ export default function Calendar() {
     (item) => item.status === "scheduled" && item.date >= today,
   );
   const renewalAmount = Finance.money(
-    expected.reduce((sum, item) => sum + item.subscription.amount, 0),
+    expected.reduce(
+      (sum, item) => sum + subscriptionCharge(item.subscription),
+      0,
+    ),
   );
   const selectDay = (day: string, focus = false) => {
     if (!Finance.validDate(day)) return;
@@ -79,10 +115,21 @@ export default function Calendar() {
     selectDay(monthDay(value, Number(date.slice(8))), focus);
   const inspectDay = (
     day: string,
+    trigger: HTMLElement,
     section: CalendarDetailSection = filter === "all" ? "activity" : filter,
   ) => {
+    detailTrigger.current = trigger;
     selectDay(day);
-    open({ kind: "calendarDay", date: day, section });
+    setDetailSection(section);
+  };
+  const closeDetails = () => {
+    setDetailSection(null);
+    const trigger = detailTrigger.current;
+    (trigger?.isConnected ? trigger : buttons.current.get(date))?.focus();
+  };
+  const editRenewal = (item: Extract<CalendarItem, { kind: "renewal" }>) => {
+    selectDay(item.date);
+    open({ kind: "subscription", subscription: item.renewal.subscription });
   };
   function onDayKey(event: KeyboardEvent, day: string) {
     const delta: Record<string, number> = {
@@ -118,8 +165,16 @@ export default function Calendar() {
     }
   }
   return (
-    <div className="finance-calendar">
-      <div className="planner-toolbar">
+    <div
+      className="finance-calendar"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && showDetails && !event.defaultPrevented) {
+          event.preventDefault();
+          closeDetails();
+        }
+      }}
+    >
+      <div className="planner-toolbar" data-page-enter="controls">
         <div className="planner-month-nav">
           <button
             className="secondary planner-square"
@@ -163,7 +218,11 @@ export default function Calendar() {
           </button>
         </div>
       </div>
-      <section className="planner-stats" aria-label="Calendar month totals">
+      <section
+        className="planner-stats"
+        data-page-enter="lead"
+        aria-label="Calendar month totals"
+      >
         {filter === "cards" ? (
           <>
             <div>
@@ -199,19 +258,23 @@ export default function Calendar() {
           </>
         )}
       </section>
-      <div className="planner-filter-row">
+      <div className="planner-filter-row" data-page-enter="lead">
         <Segmented
           label="Calendar event filter"
           value={filter}
           options={filters}
-          onChange={(next) => setCalendar({ date, filter: next })}
+          onChange={(next) => {
+            setCalendar({ date, filter: next });
+            if (showDetails)
+              setDetailSection(next === "all" ? "activity" : next);
+          }}
         />
         <span className="planner-event-count">
           {events.length} {events.length === 1 ? "event" : "events"} in{" "}
           {monthText(month)}
         </span>
       </div>
-      <div className="planner-selection-bar">
+      <div className="planner-selection-bar" data-page-enter="lead">
         <div>
           <span className="studio-eyebrow">SELECTED DAY</span>
           <strong className="planner-selection-label">
@@ -220,177 +283,275 @@ export default function Calendar() {
         </div>
         <button
           className="secondary"
-          aria-haspopup="dialog"
-          onClick={() => inspectDay(date)}
+          aria-expanded={showDetails}
+          aria-controls={showDetails ? "calendar-day-panel" : undefined}
+          onClick={(event) =>
+            showDetails ? closeDetails() : inspectDay(date, event.currentTarget)
+          }
         >
           <PanelRightOpen size={17} /> Day details
         </button>
       </div>
-      <section
-        className="planner-main"
-        aria-label={
-          mode === "month"
-            ? `Calendar for ${monthText(month)}`
-            : `Agenda for ${monthText(month)}`
-        }
+      <div
+        className="planner-workspace"
+        data-details={showDetails ? "open" : "closed"}
       >
-        {mode === "month" ? (
-          <LayoutGroup id="planner-day">
-            <div
-              className="planner-grid"
-              role="grid"
-              aria-label={monthText(month)}
-              aria-describedby="planner-keyboard-help"
-            >
-              <div className="planner-week" role="row">
-                {weekdays.map((day) => (
-                  <span
-                    key={day}
-                    role="columnheader"
-                    className="planner-weekday"
+        <section
+          className="planner-main"
+          aria-label={
+            mode === "month"
+              ? `Calendar for ${monthText(month)}`
+              : `Agenda for ${monthText(month)}`
+          }
+        >
+          {mode === "month" ? (
+            <LayoutGroup id="planner-day">
+              <div
+                className="planner-grid"
+                role="grid"
+                aria-label={monthText(month)}
+                aria-describedby="planner-keyboard-help"
+              >
+                <div className="planner-week" role="row">
+                  {weekdays.map((day) => (
+                    <span
+                      key={day}
+                      role="columnheader"
+                      className="planner-weekday"
+                    >
+                      {day}
+                    </span>
+                  ))}
+                </div>
+                {weeks.map((week) => (
+                  <div
+                    key={week[0]}
+                    className="planner-week"
+                    data-page-enter="item"
+                    data-scroll-reveal
+                    role="row"
                   >
-                    {day}
+                    {week.map((day) => {
+                      const current = day.startsWith(month),
+                        items = days.get(day) || [],
+                        selected = day === date;
+                      return (
+                        <div
+                          role="gridcell"
+                          aria-selected={selected}
+                          className="planner-cell"
+                          key={day}
+                        >
+                          <button
+                            ref={(node) => {
+                              if (node) buttons.current.set(day, node);
+                              else buttons.current.delete(day);
+                            }}
+                            type="button"
+                            className={`planner-day ${current ? "" : "planner-outside"} ${selected ? "planner-selected" : ""}`}
+                            data-date={day}
+                            tabIndex={selected ? 0 : -1}
+                            aria-current={day === today ? "date" : undefined}
+                            aria-label={`${dateText(day, "long")}, ${items.length} ${items.length === 1 ? "event" : "events"}`}
+                            aria-expanded={selected && showDetails}
+                            aria-controls={
+                              selected && showDetails
+                                ? "calendar-day-panel"
+                                : undefined
+                            }
+                            onClick={(event) =>
+                              inspectDay(day, event.currentTarget)
+                            }
+                            onKeyDown={(event) => onDayKey(event, day)}
+                          >
+                            {selected && (
+                              <motion.span
+                                className="planner-selection"
+                                layoutId={
+                                  calm ? undefined : "calendar-selection"
+                                }
+                                transition={
+                                  calm
+                                    ? { duration: 0 }
+                                    : {
+                                        type: "spring",
+                                        bounce: 0,
+                                        duration: 0.28,
+                                      }
+                                }
+                              />
+                            )}
+                            <span
+                              className={`planner-day-number ${day === today ? "planner-today" : ""}`}
+                            >
+                              {Number(day.slice(8))}
+                            </span>
+                          </button>
+                          {items.length > 0 && (
+                            <div className="planner-cell-events">
+                              {items.slice(0, 2).map((item) => {
+                                const content = (
+                                  <>
+                                    <RecordIcon
+                                      site={siteForEvent(
+                                        item,
+                                        model.subscriptions,
+                                      )}
+                                      size={12}
+                                      fallback={<i />}
+                                    />
+                                    <span>
+                                      {item.kind === "income"
+                                        ? `+${baht2(item.amount)}`
+                                        : item.title}
+                                    </span>
+                                  </>
+                                );
+                                const className = `planner-chip event-${item.kind}`;
+                                return item.kind === "renewal" ? (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    className={className}
+                                    tabIndex={selected ? 0 : -1}
+                                    aria-haspopup="dialog"
+                                    aria-label={`Edit ${item.title} subscription`}
+                                    title={item.title}
+                                    onClick={() => editRenewal(item)}
+                                  >
+                                    {content}
+                                  </button>
+                                ) : (
+                                  <span
+                                    key={item.id}
+                                    className={className}
+                                    aria-hidden="true"
+                                  >
+                                    {content}
+                                  </span>
+                                );
+                              })}
+                              {items.length > 2 && (
+                                <small aria-hidden="true">
+                                  +{items.length - 2}
+                                </small>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+              <p id="planner-keyboard-help" className="sr-only">
+                Arrow keys move by day or week. Home and End move within a week.
+                Page Up and Page Down change month. Press Enter to open day
+                details.
+              </p>
+              <div className="planner-legend" aria-label="Calendar legend">
+                {Object.entries(eventMeta).map(([kind, value]) => (
+                  <span className={`event-${kind}`} key={kind}>
+                    <i />
+                    {value.label}
                   </span>
                 ))}
               </div>
-              {weeks.map((week) => (
-                <div key={week[0]} className="planner-week" role="row">
-                  {week.map((day) => {
-                    const current = day.startsWith(month),
-                      items = days.get(day) || [],
-                      selected = day === date;
-                    return (
-                      <div
-                        role="gridcell"
-                        aria-selected={selected}
-                        className="planner-cell"
-                        key={day}
-                      >
-                        <button
-                          ref={(node) => {
-                            if (node) buttons.current.set(day, node);
-                            else buttons.current.delete(day);
-                          }}
-                          type="button"
-                          className={`planner-day ${current ? "" : "planner-outside"} ${selected ? "planner-selected" : ""}`}
-                          data-date={day}
-                          tabIndex={selected ? 0 : -1}
-                          aria-current={day === today ? "date" : undefined}
-                          aria-label={`${dateText(day, "long")}, ${items.length} ${items.length === 1 ? "event" : "events"}`}
-                          aria-haspopup="dialog"
-                          onClick={() => inspectDay(day)}
-                          onKeyDown={(event) => onDayKey(event, day)}
-                        >
-                          {selected && (
-                            <motion.span
-                              className="planner-selection"
-                              layoutId={calm ? undefined : "calendar-selection"}
-                              transition={
-                                calm
-                                  ? { duration: 0 }
-                                  : {
-                                      type: "spring",
-                                      bounce: 0,
-                                      duration: 0.28,
-                                    }
-                              }
-                            />
-                          )}
-                          <span
-                            className={`planner-day-number ${day === today ? "planner-today" : ""}`}
-                          >
-                            {Number(day.slice(8))}
-                          </span>
-                          <span
-                            className="planner-cell-events"
-                            aria-hidden="true"
-                          >
-                            {items.slice(0, 2).map((item) => (
-                              <span
-                                key={item.id}
-                                className={`planner-chip event-${item.kind}`}
-                              >
-                                <RecordIcon
-                                  site={siteForEvent(item, model.subscriptions)}
-                                  size={12}
-                                  fallback={<i />}
-                                />
-                                <span>
-                                  {item.kind === "income"
-                                    ? `+${baht2(item.amount)}`
-                                    : item.title}
-                                </span>
-                              </span>
-                            ))}
-                            {items.length > 2 && (
-                              <small>+{items.length - 2}</small>
-                            )}
-                          </span>
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-            <p id="planner-keyboard-help" className="sr-only">
-              Arrow keys move by day or week. Home and End move within a week.
-              Page Up and Page Down change month. Press Enter to open day
-              details.
-            </p>
-            <div className="planner-legend" aria-label="Calendar legend">
-              {Object.entries(eventMeta).map(([kind, value]) => (
-                <span className={`event-${kind}`} key={kind}>
-                  <i />
-                  {value.label}
-                </span>
-              ))}
-            </div>
-          </LayoutGroup>
-        ) : (
-          <div className="planner-agenda">
-            {days.size ? (
-              [...days].map(([day, items]) => (
-                <section className="planner-agenda-day" key={day}>
-                  <button
-                    className={`planner-agenda-date ${date === day ? "active" : ""}`}
-                    aria-haspopup="dialog"
-                    onClick={() => inspectDay(day)}
+            </LayoutGroup>
+          ) : (
+            <div className="planner-agenda">
+              {days.size ? (
+                [...days].map(([day, items]) => (
+                  <section
+                    className="planner-agenda-day"
+                    data-page-enter="item"
+                    data-scroll-reveal
+                    key={day}
                   >
-                    {dateText(day, "long")} <span>{items.length}</span>
-                  </button>
-                  {items.map((item) => (
-                    <CalendarEvent
-                      key={item.id}
-                      item={item}
-                      today={today}
-                      onOpen={() =>
-                        inspectDay(
-                          day,
+                    <button
+                      className={`planner-agenda-date ${date === day ? "active" : ""}`}
+                      aria-expanded={date === day && showDetails}
+                      onClick={(event) => inspectDay(day, event.currentTarget)}
+                    >
+                      {dateText(day, "long")} <span>{items.length}</span>
+                    </button>
+                    {items.map((item) => (
+                      <CalendarEvent
+                        key={item.id}
+                        item={item}
+                        today={today}
+                        opensDialog={item.kind === "renewal"}
+                        onOpen={(trigger) =>
                           item.kind === "renewal"
-                            ? "renewals"
-                            : item.kind === "card-due" || filter === "cards"
-                              ? "cards"
-                              : "activity",
-                        )
-                      }
-                    />
-                  ))}
-                </section>
-              ))
-            ) : (
-              <div className="planner-empty">
-                <CalendarDays size={32} />
-                <h3>No events in this view</h3>
-                <p>
-                  Try another month or event filter, or add a transaction for
-                  the selected day.
-                </p>
-              </div>
+                            ? editRenewal(item)
+                            : inspectDay(
+                                day,
+                                trigger,
+                                item.kind === "card-due" || filter === "cards"
+                                  ? "cards"
+                                  : "activity",
+                              )
+                        }
+                      />
+                    ))}
+                  </section>
+                ))
+              ) : (
+                <div className="planner-empty">
+                  <CalendarDays size={32} />
+                  <h3>No events in this view</h3>
+                  <p>
+                    Try another month or event filter, or add a transaction for
+                    the selected day.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+        <div className="planner-inspector-slot" inert={!showDetails}>
+          <AnimatePresence initial={false}>
+            {detailSection && (
+              <motion.aside
+                ref={detailPanel}
+                className="calendar-inspector"
+                id="calendar-day-panel"
+                aria-label="Day details"
+                tabIndex={-1}
+                initial={calm ? false : { opacity: 0, x: 22 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={calm ? { opacity: 0 } : { opacity: 0, x: 22 }}
+                transition={
+                  calm
+                    ? { duration: 0 }
+                    : { type: "spring", bounce: 0, duration: 0.32 }
+                }
+              >
+                <header className="calendar-inspector-head">
+                  <div>
+                    <span className="studio-eyebrow">DAY DETAILS</span>
+                    <h2>{dateText(date, "long")}</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="close-modal"
+                    aria-label="Close day details"
+                    onClick={closeDetails}
+                  >
+                    <X size={17} />
+                  </button>
+                </header>
+                <CalendarDetails
+                  date={date}
+                  section={detailSection}
+                  selectDate={selectDay}
+                  selectSection={setDetailSection}
+                />
+              </motion.aside>
             )}
-          </div>
-        )}
-      </section>
+          </AnimatePresence>
+        </div>
+      </div>
     </div>
   );
 }

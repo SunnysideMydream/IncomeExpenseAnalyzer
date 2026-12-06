@@ -16,7 +16,7 @@ export default function Installments() {
     commitment = active.reduce((sum, plan) => sum + plan.monthly, 0);
   return (
     <>
-      <div className="toolbar">
+      <div className="toolbar" data-page-enter="controls">
         <div>
           <h2>Installment planner</h2>
           <p className="period">Thoughtful plans for the things you choose.</p>
@@ -25,7 +25,7 @@ export default function Installments() {
           <Plus size={16} /> Add plan
         </button>
       </div>
-      <div className="space-installment-banner">
+      <div className="space-installment-banner" data-page-enter="lead">
         <span className="space-tile violet">
           <Timer />
         </span>
@@ -45,7 +45,7 @@ export default function Installments() {
         </p>
       </div>
       {!plans.length ? (
-        <section className="card space-empty-state">
+        <section className="card space-empty-state" data-page-enter="item">
           <span className="space-empty-icon">
             <ShoppingBag />
           </span>
@@ -59,7 +59,7 @@ export default function Installments() {
         <div className="plan-board">
           {plans.map((plan, index) => {
             const progress = planProgress(plan),
-              card = model.cards.find((card) => card.id === plan.card),
+              card = model.activityCards.find((card) => card.id === plan.card),
               color = safeColor(
                 card?.color,
                 ["#9b8cdb", "#78a8a1", "#d49c77"][index % 3],
@@ -72,11 +72,13 @@ export default function Installments() {
               <motion.div
                 layout={!calm}
                 key={plan.id}
-                initial={calm ? false : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
                 transition={{ type: "spring", bounce: 0, duration: 0.35 }}
               >
-                <Card className="plan-card">
+                <Card
+                  className="plan-card"
+                  data-page-enter="item"
+                  data-scroll-reveal
+                >
                   <PlanArtwork color={color} plan={plan}>
                     <span className={`pill ${plan.status.toLowerCase()}`}>
                       {plan.status}

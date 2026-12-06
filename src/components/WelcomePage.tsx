@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { motion, useScroll, useTransform } from "motion/react";
+import { motion, useScroll, useSpring, useTransform } from "motion/react";
 import {
   ArrowDown,
   ArrowDownUp,
@@ -17,6 +17,7 @@ import {
 import { useApp } from "../context";
 import { baht2, Finance, monthText, signedMoney } from "../lib/finance";
 import type { View } from "../types";
+import { BalanceArtwork } from "./BalanceArtwork";
 import hero from "../../Assets/moneywise-welcome.png";
 
 export default function WelcomePage({ onClose }: { onClose: () => void }) {
@@ -25,6 +26,8 @@ export default function WelcomePage({ onClose }: { onClose: () => void }) {
   const returnFocus = useRef(document.activeElement as HTMLElement | null);
   const { scrollYProgress } = useScroll({ container });
   const imageY = useTransform(scrollYProgress, [0, 1], [0, 48]);
+  const pitch = useSpring(0, { stiffness: 110, damping: 22 });
+  const yaw = useSpring(0, { stiffness: 110, damping: 22 });
   const totals = Finance.totals(
     model.transactions.filter((row) => row.date.startsWith(month)),
   );
@@ -102,6 +105,7 @@ export default function WelcomePage({ onClose }: { onClose: () => void }) {
           <motion.div
             ref={container}
             className="react-intro welcome-page"
+            data-lenis-prevent
             initial={calm ? false : { opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ type: "spring", bounce: 0, duration: calm ? 0 : 0.4 }}
@@ -194,7 +198,28 @@ export default function WelcomePage({ onClose }: { onClose: () => void }) {
                 Your data. Your browser. Your pace.
               </span>
             </section>
-            <section className="welcome-month">
+            <section
+              className="welcome-month"
+              onPointerMove={
+                calm
+                  ? undefined
+                  : (event) => {
+                      if (event.pointerType !== "mouse") return;
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      pitch.set(
+                        ((event.clientY - rect.top) / rect.height - 0.5) * -16,
+                      );
+                      yaw.set(
+                        ((event.clientX - rect.left) / rect.width - 0.5) * 20,
+                      );
+                    }
+              }
+              onPointerLeave={() => {
+                pitch.set(0);
+                yaw.set(0);
+              }}
+            >
+              <BalanceArtwork {...{ calm, pitch, yaw }} />
               <div>
                 <span className="studio-eyebrow">
                   YOUR WORKSPACE, RIGHT NOW
