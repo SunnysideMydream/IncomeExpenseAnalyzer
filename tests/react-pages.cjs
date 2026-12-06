@@ -146,7 +146,7 @@ async function run(name, fn) {
   checks++;
   console.log(`PASS ${checks}: ${name}`);
 }
-async function setup(data, options = {}) {
+async function setup(data, options = {}, { stepAnimationClock = false } = {}) {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1050 },
     timezoneId: "Asia/Bangkok",
@@ -173,10 +173,20 @@ async function setup(data, options = {}) {
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("dialog", (dialog) => dialog.accept());
   // Shift the calendar date while keeping Motion and the browser on the same animation clock after reloads.
-  await page.addInitScript((fixtureTime) => {
+  await page.addInitScript(({ fixtureTime, stepAnimationClock }) => {
     const RealDate = Date;
-    const offset = fixtureTime - RealDate.now();
-    const now = () => RealDate.now() + offset;
+    const started = RealDate.now();
+    let animationMs = 0;
+    if (stepAnimationClock) {
+      // Keep animation steps observable even when the runner drops frames.
+      const advance = () => {
+        animationMs += 16;
+        requestAnimationFrame(advance);
+      };
+      requestAnimationFrame(advance);
+    }
+    const now = () =>
+      fixtureTime + (stepAnimationClock ? animationMs : RealDate.now() - started);
     window.Date = new Proxy(RealDate, {
       apply() {
         return new RealDate(now()).toString();
@@ -188,7 +198,7 @@ async function setup(data, options = {}) {
         return property === "now" ? now : Reflect.get(target, property, receiver);
       },
     });
-  }, Date.parse("2026-10-21T05:00:00Z"));
+  }, { fixtureTime: Date.parse("2026-10-21T05:00:00Z"), stepAnimationClock });
   await page.goto(base);
   await page.locator("[data-page=overview]").waitFor();
   return { page, context };
@@ -433,9 +443,11 @@ async function screenshot(page, name) {
       "Optional photographic welcome is accessible, responsive and never replaces ledger data",
       async () => {
         const before = await raw(page);
-        await page
-          .getByRole("button", { name: "Welcome", exact: true })
-          .click();
+        const welcome = page.getByRole("button", {
+          name: "Welcome",
+          exact: true,
+        });
+        await welcome.click();
         await page
           .getByRole("dialog", { name: "Welcome to Moneywise", exact: true })
           .waitFor();
@@ -454,10 +466,8 @@ async function screenshot(page, name) {
           });
         await page.keyboard.press("Escape");
         await page.locator(".welcome-page").waitFor({ state: "detached" });
-        assert.equal(
-          await page.evaluate(() => document.activeElement?.textContent.trim()),
-          "Welcome",
-        );
+        // The dialog restores focus asynchronously after unmounting.
+        await welcome.and(page.locator(":focus")).waitFor();
         await page.setViewportSize({ width: 390, height: 844 });
         await page
           .getByRole("button", { name: "Replay welcome", exact: true })
@@ -1955,6 +1965,7 @@ async function screenshot(page, name) {
         );
         await p.keyboard.press("ArrowRight");
         await picker.getByRole("grid", { name: "November 2026" }).waitFor();
+        await picker.locator('.date-picker-cell[tabindex="0"]:focus').waitFor();
         await screenshot(p, "appearance-date-picker-phone");
         await p.keyboard.press("Enter");
         await picker.waitFor({ state: "detached" });
@@ -2872,9 +2883,11 @@ async function screenshot(page, name) {
     await run(
       "GSAP swipes in both directions and stages the arrival of all nine pages",
       async () => {
-        const { page: p, context: isolated } = await setup(fixture(), {
-          viewport: { width: 320, height: 850 },
-        });
+        const { page: p, context: isolated } = await setup(
+          fixture(),
+          { viewport: { width: 320, height: 850 } },
+          { stepAnimationClock: true },
+        );
         try {
           await p
             .locator("[data-page-arriving]")
@@ -2896,39 +2909,44 @@ async function screenshot(page, name) {
                   const shift = (node, axis) => {
                     if (!node) return 0;
                     const matrix = new DOMMatrixReadOnly(
-                      getComputedStyle(node).transform,
+                      node.style.transform || "none",
                     );
                     return axis === "x" ? matrix.m41 : matrix.m42;
                   };
-                  // GSAP can finish the outgoing transform and replace the
-                  // surface between two animation-frame samples.
-                  const surface = document.querySelector(".page-surface");
-                  const exitObserver = new MutationObserver(() => {
-                    if (!surface.hasAttribute("data-page-leaving")) return;
-                    const transform = new DOMMatrixReadOnly(surface.style.transform || "none");
-                    data.left ||= transform.m41 * direction < -6;
-                    data.inert &&= surface.inert;
-                  });
-                  exitObserver.observe(surface, { attributeFilter: ["style"] });
-                  const start = performance.now();
-                  function sample() {
-                    const outgoing = document.querySelector(
-                      "[data-page-leaving]",
-                    );
-                    const incoming = document
+                  const stage = document.querySelector(".page-stage");
+                  const surface = stage.querySelector(".page-surface");
+                  const findIncoming = () =>
+                    stage
                       .querySelector(`[data-page="${next}"]`)
                       ?.closest(".page-arrival");
+                  function sampleMotion(incoming) {
+                    if (surface.hasAttribute("data-page-leaving")) {
+                      data.left ||= shift(surface, "x") * direction < -6;
+                      data.inert &&= surface.inert;
+                    }
                     const items = incoming?.querySelectorAll(
                       '[data-page-enter="item"]',
                     );
-                    data.left ||= shift(outgoing, "x") * direction < -6;
                     data.arrived ||= shift(incoming, "x") * direction > 6;
                     data.rose ||= shift(items?.[0], "y") > 6;
                     data.staggered ||=
                       Math.abs(
                         shift(items?.[0], "y") - shift(items?.[1], "y"),
                       ) > 3;
-                    if (outgoing) data.inert &&= outgoing.inert;
+                  }
+                  // GSAP can apply and clear transforms between sampled frames.
+                  const swipeObserver = new MutationObserver(() =>
+                    sampleMotion(findIncoming()),
+                  );
+                  swipeObserver.observe(stage, {
+                    childList: true,
+                    subtree: true,
+                    attributeFilter: ["style"],
+                  });
+                  const start = Date.now();
+                  function sample() {
+                    const incoming = findIncoming();
+                    sampleMotion(incoming);
                     data.overflow ||=
                       document.documentElement.scrollWidth > innerWidth;
                     data.copies = Math.max(
@@ -2939,9 +2957,9 @@ async function screenshot(page, name) {
                       (incoming &&
                         data.arrived &&
                         !incoming.hasAttribute("data-page-arriving")) ||
-                      performance.now() - start > 2200
+                      Date.now() - start > 2200
                     ) {
-                      exitObserver.disconnect();
+                      swipeObserver.disconnect();
                       resolve(data);
                     } else requestAnimationFrame(sample);
                   }
@@ -2973,7 +2991,7 @@ async function screenshot(page, name) {
                   document
                     .querySelector(`.nav-item[data-view="${view}"]`)
                     .click();
-                const start = performance.now();
+                const start = Date.now();
                 to("calendar");
                 function reverse() {
                   const outgoing = document.querySelector(
@@ -2985,7 +3003,7 @@ async function screenshot(page, name) {
                   ) {
                     to("overview");
                     resolve();
-                  } else if (performance.now() - start > 1000)
+                  } else if (Date.now() - start > 1000)
                     reject(Error("The outgoing page never moved"));
                   else requestAnimationFrame(reverse);
                 }
