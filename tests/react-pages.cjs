@@ -1318,6 +1318,14 @@ async function screenshot(page, name) {
     delete v1["mw-budgets"];
     delete v1["mw-category-aliases"];
     delete v1["mw-tx-overrides"];
+    v1["mw-card-overrides"]["base-0"] = {
+      id: "base-0",
+      name: "Saved workbook card",
+      last4: "6310",
+      kind: "cash",
+      color: "#41756C",
+      status: "Active",
+    };
     const guest = await setup({});
     await run(
       "Public build opens an empty guest ledger and excludes the private workbook",
@@ -1427,7 +1435,7 @@ async function screenshot(page, name) {
     );
     await legacy.context.close();
     await run(
-      "Original v1 backup restores saved records on the public build without the workbook",
+      "Original v1 backup restores saved records and workbook cards without the private workbook",
       async () => {
         const p = guest.page;
         await load(p, backup(v1, 1));
@@ -1445,6 +1453,9 @@ async function screenshot(page, name) {
         await nav(p, "settings");
         assert.match(await p.locator(".settings-counts").innerText(), /Transactions\s+25/);
         await p.getByText(/This workspace references an older workbook/).waitFor();
+        await nav(p, "cards");
+        await p.getByRole("button", { name: "Edit Saved workbook card", exact: true }).waitFor();
+        assert.equal(await p.locator("[data-space-card]").count(), 2);
       },
     );
     await run(

@@ -2057,7 +2057,7 @@ function BudgetForm() {
 }
 function ClearForm() {
   const sync = useLedgerSync();
-  const { state, store, navigate, setMonth, setCardMonth, setFilters, notify } =
+  const { state, store, model, navigate, setMonth, setCardMonth, setFilters, notify } =
       useApp(),
     [confirmation, setConfirmation] = useState(""),
     [backupError, setBackupError] = useState("");
@@ -2088,7 +2088,7 @@ function ClearForm() {
           className="secondary"
           type="button"
           onClick={() =>
-            void saveBackup(state).catch((error) =>
+            void saveBackup(state, model.cards).catch((error) =>
               setBackupError(error.message),
             )
           }

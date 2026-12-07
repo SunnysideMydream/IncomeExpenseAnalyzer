@@ -55,7 +55,7 @@ export default function Settings() {
   async function save() {
     setSaving(true);
     try {
-      if (await saveBackup(state)) notify("Backup saved.");
+      if (await saveBackup(state, model.cards)) notify("Backup saved.");
     } catch (error) {
       notify((error as Error).message);
     } finally {

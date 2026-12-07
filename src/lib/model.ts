@@ -152,6 +152,24 @@ export function resolveCategory(name: string, aliases: Record<string, string>) {
   }
   return current;
 }
+
+function isSavedWorkbookCard(
+  entry: [string, Partial<Card>],
+): entry is [string, Card] {
+  const [id, card] = entry;
+  return (
+    /^base-(?:0|[1-9]\d*)$/.test(id) &&
+    card?.id === id &&
+    typeof card.name === "string" &&
+    Boolean(card.name.trim()) &&
+    typeof card.last4 === "string" &&
+    /^\d{4}$/.test(card.last4) &&
+    typeof card.color === "string" &&
+    Boolean(normalizeColor(card.color)) &&
+    typeof card.status === "string"
+  );
+}
+
 export function selectLedger(state: LedgerState, workbook: Workbook) {
   const data = state.workspace.mode === "fresh" ? emptyWorkbook() : workbook;
   const transactions = Finance.records(
@@ -213,17 +231,31 @@ export function selectLedger(state: LedgerState, workbook: Workbook) {
   };
   const removedCards = state.workspace.removedCards || [];
   const removedCardIds = new Set(removedCards.map((card) => card.id));
+  const workbookCards = data.cardCycles.map((row, index) => ({
+    id: `base-${index}`,
+    name: row.card,
+    last4: String(3110 + index * 137).slice(-4),
+    color: COLORS[(index + 2) % COLORS.length],
+    status: row.status || "Active",
+    paymentDue: row.paymentDue,
+    cycleDue: row.cycleDue,
+    ...state.cardOverrides[`base-${index}`],
+  }));
+  const cardIds = new Set(
+    [...workbookCards, ...state.localCards].map(({ id }) => id),
+  );
+  // Card edits saved by the editors already contain the complete card record.
+  const savedWorkbookCards =
+    state.workspace.mode === "workbook"
+      ? Object.entries(state.cardOverrides ?? {})
+        .filter(isSavedWorkbookCard)
+        .filter(([id]) => !cardIds.has(id))
+        .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+        .map(([, card]) => card)
+      : [];
   const cards: Card[] = [
-    ...data.cardCycles.map((row, index) => ({
-      id: `base-${index}`,
-      name: row.card,
-      last4: String(3110 + index * 137).slice(-4),
-      color: COLORS[(index + 2) % COLORS.length],
-      status: row.status || "Active",
-      paymentDue: row.paymentDue,
-      cycleDue: row.cycleDue,
-      ...state.cardOverrides[`base-${index}`],
-    })),
+    ...workbookCards,
+    ...savedWorkbookCards,
     ...state.localCards,
   ]
     .filter((card) => !removedCardIds.has(card.id))
@@ -609,8 +641,23 @@ export function parseLedgerSnapshot(text: string): LedgerState {
   return readBackupPayload(JSON.parse(text));
 }
 
-export function backupSource(state: LedgerState) {
-  const payload = backupPayload(state, new Date().toISOString());
+export function backupSource(
+  state: LedgerState,
+  visibleCards: readonly Card[] = [],
+) {
+  const workbookCards = state.workspace.mode === "workbook"
+    ? visibleCards.filter(({ id }) => id.startsWith("base-"))
+    : [];
+  const portable = workbookCards.length
+    ? {
+        ...state,
+        cardOverrides: {
+          ...state.cardOverrides,
+          ...Object.fromEntries(workbookCards.map((card) => [card.id, card])),
+        },
+      }
+    : state;
+  const payload = backupPayload(portable, new Date().toISOString());
   return `/* Moneywise backup v2. Import through Moneywise; do not execute. */\nwindow.MONEYWISE_BACKUP_JSON = ${JSON.stringify(JSON.stringify(payload))};\n`;
 }
 export function parseBackup(text: string): LedgerState {

@@ -160,6 +160,60 @@ describe("React data compatibility", () => {
       parseBackup(backupSource(store.getSnapshot())).localCards[0].artwork,
     ).toBeUndefined();
   });
+  it("recovers fully saved workbook cards without their source and preserves ledger links", () => {
+    const local = createLedgerStore(memory(), workbook);
+    const original = local.model().cards[0];
+    local.saveCard(
+      { ...original, name: "Saved workbook card", kind: "cash", network: "visa" },
+      true,
+    );
+    local.saveCard(card);
+    local.saveTransaction(expense({ card: original.id }));
+    const olderBackup = parseBackup(backupSource(local.getSnapshot()));
+    olderBackup.cardOverrides["base-1"] = { name: "Partial edit" };
+
+    const storage = memory();
+    const hosted = createLedgerStore(storage, emptyWorkbook(), "fresh");
+    hosted.restore(olderBackup);
+    const before = [...storage.values];
+    const ledger = hosted.model();
+    expect(ledger.cards.map(({ id }) => id)).toEqual([original.id, card.id]);
+    expect(ledger.cards[0]).toMatchObject({
+      name: "Saved workbook card",
+      last4: original.last4,
+      kind: "cash",
+      network: "visa",
+    });
+    expect(ledger.transactions[0].card).toBe(original.id);
+    expect([...storage.values]).toEqual(before);
+    expect(selectLedger(olderBackup, workbook).cards).toHaveLength(workbook.cardCycles.length + 1);
+    expect(selectLedger({
+      ...olderBackup,
+      workspace: { ...olderBackup.workspace, mode: "fresh" },
+    }, emptyWorkbook()).cards.map(({ id }) => id)).toEqual([card.id]);
+
+    hosted.saveCard({ ...ledger.cards[0], name: "Updated card" }, true);
+    expect(hosted.model().cards[0].name).toBe("Updated card");
+    hosted.deleteCard(original.id);
+    hosted.reload();
+    expect(hosted.model().cards.map(({ id }) => id)).toEqual([card.id]);
+    expect(hosted.model().activityCards).toContainEqual(expect.objectContaining({
+      id: original.id, name: "Updated card", status: "Removed",
+    }));
+  });
+
+  it("makes explicitly saved backups portable for visible workbook cards without exporting source transactions", () => {
+    const store = createLedgerStore(memory(), workbook);
+    const visible = store.model().cards;
+    const restored = parseBackup(backupSource(store.getSnapshot(), visible));
+    const hosted = selectLedger(restored, emptyWorkbook());
+    expect(hosted.cards.map(({ id }) => id)).toEqual(visible.map(({ id }) => id));
+    expect(hosted.cards).toEqual(visible);
+    expect(hosted.transactions).toEqual([]);
+    expect(selectLedger(restored, workbook).cards).toEqual(visible);
+    expect(store.getSnapshot().cardOverrides).toEqual({});
+  });
+
   it("removes a local card and category while keeping historical labels and values", () => {
     const row = expense({ card: card.id });
     const storage = memory({
