@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { EMPTY_FILTERS, useApp } from "../context";
+import { useLedgerSync } from "../sync";
 import {
   baht2,
   calcPlan,
@@ -2042,6 +2043,7 @@ function BudgetForm() {
   );
 }
 function ClearForm() {
+  const sync = useLedgerSync();
   const { state, store, navigate, setMonth, setCardMonth, setFilters, notify } =
       useApp(),
     [confirmation, setConfirmation] = useState(""),
@@ -2063,7 +2065,10 @@ function ClearForm() {
       <div className="reset-summary">
         <p>
           This clears transactions, cards, plans, categories, subscriptions,
-          budgets, and workbook edits from the open ledger in this browser.
+          budgets, and workbook edits from{" "}
+          {sync.connected
+            ? "the ledger synced to your signed-in devices."
+            : "the open ledger in this browser."}
         </p>
         <p>Save a backup first if you want to restore this ledger later.</p>
         <button

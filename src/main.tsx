@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { AppProvider } from "./context";
 import { AuthProvider, useAuth } from "./auth";
+import { keepInstalledStorage, LedgerSyncProvider } from "./sync";
 import { LiquidWelcome } from "./components/shadcnspace/TextEffects";
 import type { Workbook } from "./types";
 import workbookUrl from "../data.json?url";
@@ -28,6 +29,9 @@ function Bootstrap() {
   const [workbook, setWorkbook] = useState<Workbook | null>(null),
     [error, setError] = useState(""),
     [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    void keepInstalledStorage().catch(() => {});
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     fetch(workbookUrl, { signal: controller.signal })
@@ -75,7 +79,9 @@ function Bootstrap() {
       workbook={workbook}
       storagePrefix={storagePrefix}
     >
-      <App />
+      <LedgerSyncProvider>
+        <App />
+      </LedgerSyncProvider>
     </AppProvider>
   ) : (
     <LiquidWelcome />

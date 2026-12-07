@@ -6,7 +6,7 @@ A personal-finance workspace built with **React + TypeScript + Vite**, with Over
 
 The app reads the eleven original `mw-*` localStorage keys in place. A separate optional `mw-subscriptions` key holds recurring plans. Backups include plans and links to recorded renewals. Existing v1 and v2 backups still restore, with an empty tracker when the subscription key is absent.
 
-Use **http://localhost:8766/** to continue using this browser's guest ledger. Each origin, browser, and signed-in account has its own local ledger. Use **Settings → Data & backups** to move entries. Both v1 and v2 `savedata.js` backups import as data only. Supabase is optional and handles account identity.
+Use **http://localhost:8766/** to continue using this browser's guest ledger. A guest ledger belongs to the browser and address where it was saved. Use **Settings → Data & backups** to make a portable copy. Both v1 and v2 `savedata.js` backups import as data only. A connected Supabase project enables account sign-in and cross-device ledger sync.
 
 ## Run locally
 
@@ -60,7 +60,14 @@ No GitHub settings, commits, pushes or live deployments are performed by the mig
 4. Restart the local preview. Open **Settings → Account → Register**. Test with your Supabase team email, then open the confirmation link in the same browser. After confirmation, sign in with the same email and password in another browser. Supabase's default email sender delivers to project team addresses. Set up custom SMTP if you want registration and recovery for other addresses. [Supabase email delivery](https://supabase.com/docs/guides/auth/auth-smtp)
 5. For GitHub Pages, add the same two values under **GitHub repository → Settings → Secrets and variables → Actions → Variables**. Publish the updated app using the existing Pages workflow. The local preview and published build recognize the same accounts when both point to the same Supabase project. [GitHub Actions variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables)
 
-The account and guest workspaces each have their own ledger in browser storage. To bring your guest entries into an account, save a guest backup, sign in, then load it in **Settings → Data & backups**. Use the same backup workflow to move entries to another device. Backups contain ledger data and preferences. The existing workbook snapshot is bundled as a static asset on GitHub Pages.
+6. Open your project's **SQL Editor** and run [the Moneywise ledger migration](supabase/migrations/20261207000000_moneywise_ledgers.sql). It creates a revisioned ledger with row-level policies tied to the signed-in user's ID. [Supabase row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security)
+
+### Sync the desktop and iPhone ledger
+
+1. Save a backup on each device that has entries you want to keep. Open the current [Moneywise Pages site](https://sunnysidemydream.github.io/IncomeExpenseAnalyzer/) on your desktop and sign in through **Settings → Account**.
+2. In an empty account ledger, select **Copy guest ledger** to bring in this browser's guest ledger, or **Load data** to restore the `savedata.js` copy you want to use.
+3. Select **Enable sync**. When the account panel shows **Synced**, open Moneywise from the iPhone Home Screen and sign in with the same account. If the shortcut opens an old address, add the current Pages URL from Safari.
+4. If two devices make changes before syncing, the account panel offers both copies. Save the device copy if you need it, then choose which ledger to keep in sync.
 
 ## Daily workflow
 

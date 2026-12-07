@@ -16,6 +16,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useApp } from "./context";
+import { useLedgerSync } from "./sync";
 import { Finance } from "./lib/finance";
 import { ROUTES, ROUTE_ICONS } from "./lib/routes";
 import { useWorkspaceScroll } from "./lib/scroll";
@@ -49,6 +50,7 @@ function Brand({ onClick }: { onClick: () => void }) {
 
 export default function App() {
   const { state, model, view, navigate, calm, open, dialog } = useApp();
+  const sync = useLedgerSync();
   const [intro, setIntro] = useState(false);
   useWorkspaceScroll(calm, Boolean(dialog) || intro, view);
   const name = state.workspace.profile?.name || "My workspace";
@@ -238,7 +240,7 @@ export default function App() {
               </button>
               <span className="space-status">
                 <i />
-                Saved on this browser
+                {sync.phase === "synced" ? "Synced across devices" : "Saved on this browser"}
               </span>
             </div>
           </div>
@@ -249,7 +251,9 @@ export default function App() {
             <footer className="space-footer">
               <div className="source-note">
                 {state.workspace.mode === "fresh"
-                  ? "Your personal ledger · data stays in this browser"
+                  ? sync.connected
+                    ? "Your personal ledger · account sync"
+                    : "Your personal ledger · data stays in this browser"
                   : `Workbook history + your entries · ${model.transactions.length} recorded days & transactions`}
                 <br />
                 Save data regularly to keep a portable backup.

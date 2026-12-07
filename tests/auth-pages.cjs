@@ -31,6 +31,8 @@ const contentType = {
   ".css": "text/css",
   ".js": "text/javascript",
   ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
+  ".png": "image/png",
   ".svg": "image/svg+xml",
   ".woff2": "font/woff2",
 };
@@ -93,11 +95,14 @@ async function main() {
     let verified = false;
     const codes = new Map();
     const failures = [];
+    const offline = new WeakSet();
+    let cloud = null;
 
-    async function setup() {
+    async function setup(options = {}) {
       const context = await browser.newContext({
         acceptDownloads: true,
         reducedMotion: "reduce",
+        ...options,
       });
       await context.addInitScript(() => {
         window.showSaveFilePicker = undefined;
@@ -121,7 +126,7 @@ async function main() {
         }
         const headers = {
           "access-control-allow-origin": "*",
-          "access-control-allow-methods": "GET, POST, PUT, OPTIONS",
+          "access-control-allow-methods": "GET, POST, PUT, PATCH, OPTIONS",
           "access-control-allow-headers": "*",
           "content-type": "application/json",
         };
@@ -133,6 +138,34 @@ async function main() {
           assert.equal(request.headers().apikey, publicKey);
           const body = request.postDataJSON() || {};
           const grant = url.searchParams.get("grant_type");
+          if (url.pathname === "/rest/v1/moneywise_ledgers") {
+            if (offline.has(context)) return route.abort("internetdisconnected");
+            const jwt = request.headers().authorization.slice("Bearer ".length);
+            const claims = JSON.parse(Buffer.from(jwt.split(".")[1], "base64url"));
+            assert.equal(claims.sub, userId);
+            const method = request.method();
+            if (method === "POST") {
+              assert.equal(body.user_id, userId);
+              if (cloud) return send({ code: "23505", message: "Ledger exists" }, 409);
+              cloud = { revision: body.revision, snapshot: body.snapshot };
+              return send([{ revision: cloud.revision }], 201);
+            }
+            assert.equal(url.searchParams.get("user_id"), "eq." + userId);
+            const revision = url.searchParams.get("revision");
+            if (!cloud || (revision && revision !== "eq." + cloud.revision))
+              return send([]);
+            if (method === "PATCH") {
+              assert.ok(revision, "Cloud writes must compare the previous revision");
+              cloud = { revision: body.revision, snapshot: body.snapshot };
+              return send([{ revision: cloud.revision }]);
+            }
+            assert.equal(method, "GET");
+            return send(
+              url.searchParams.get("select") === "snapshot"
+                ? [{ snapshot: cloud.snapshot }]
+                : [{ revision: cloud.revision }],
+            );
+          }
           if (["/auth/v1/signup", "/auth/v1/recover"].includes(url.pathname)) {
             assert.equal(body.email, email);
             assert.equal(body.code_challenge_method, "s256");
@@ -199,6 +232,25 @@ async function main() {
       return page;
     }
 
+    async function addExpense(page, amount, note) {
+      await page.locator(".nav-item[data-view=overview]").click();
+      await page.getByRole("button", { name: "Add transaction", exact: true }).click();
+      await page.locator("#amount").fill(amount);
+      await page.locator("#note").fill(note);
+      await page.locator(".save-modal").click();
+      await page.locator(".modal-backdrop").waitFor({ state: "detached" });
+      await page.locator(".nav-item[data-view=settings]").click();
+      await page.locator(".settings-sync").waitFor();
+    }
+    const openSync = (page) => page.locator(".settings-sync");
+    const waitSynced = (page) => openSync(page).getByText(/^Synced\./).waitFor();
+    const waitForEntry = (page, note) =>
+      page.waitForFunction(
+        ({ key, note }) =>
+          JSON.parse(localStorage.getItem(key) || "[]").some((row) => row.note === note),
+        { key: accountKey("mw-tx"), note },
+      );
+
     const first = await setup();
     await first.getByRole("button", { name: "Register", exact: true }).click();
     await first.getByLabel("Email", { exact: true }).fill(email);
@@ -214,14 +266,7 @@ async function main() {
       /My workspace/,
     );
 
-    await first.locator(".nav-item[data-view=overview]").click();
-    await first
-      .getByRole("button", { name: "Add transaction", exact: true })
-      .click();
-    await first.locator("#amount").fill("12.50");
-    await first.locator("#note").fill("Account fixture expense");
-    await first.locator(".save-modal").click();
-    await first.locator(".modal-backdrop").waitFor({ state: "detached" });
+    await addExpense(first, "12.50", "Account fixture expense");
     assert.equal(
       await first.evaluate(
         (key) => JSON.parse(localStorage.getItem(key))[0].expense,
@@ -234,7 +279,6 @@ async function main() {
       null,
     );
 
-    await first.locator(".nav-item[data-view=settings]").click();
     const download = first.waitForEvent("download");
     await first.getByRole("button", { name: "Save data", exact: true }).click();
     const backup = await fs.readFile(await (await download).path(), "utf8");
@@ -249,7 +293,11 @@ async function main() {
     await first.reload();
     await first.getByText(email, { exact: true }).waitFor();
 
-    const second = await setup();
+    const second = await setup({
+      isMobile: true,
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+    });
     await second.getByLabel("Email", { exact: true }).fill(email);
     await second
       .getByLabel("Password", { exact: true })
@@ -273,6 +321,54 @@ async function main() {
       ),
       null,
     );
+    assert.equal(cloud, null, "Sync requires opt-in before any ledger upload");
+    await first.getByRole("button", { name: "Enable sync", exact: true }).click();
+    await waitSynced(first);
+    assert.ok(cloud.snapshot.includes("Account fixture expense"));
+    assert.ok(!cloud.snapshot.includes("fixture-refresh-token"));
+    assert.ok(!cloud.snapshot.includes("Guest test ledger"));
+    await second.reload();
+    await waitForEntry(second, "Account fixture expense");
+    await waitSynced(second);
+    const savedRevision = cloud.revision;
+    await second.evaluate((prefix) => {
+      for (const key of Object.keys(localStorage))
+        if (key.startsWith(prefix) && key !== prefix + "mw-sync-cursor")
+          localStorage.removeItem(key);
+    }, accountKey(""));
+    await second.reload();
+    await waitForEntry(second, "Account fixture expense");
+    await waitSynced(second);
+    assert.equal(cloud.revision, savedRevision, "A missing device cache must not replace the cloud ledger");
+    const installLink = await second.locator('link[rel="manifest"]').getAttribute("href");
+    const manifestUrl = new URL(installLink, base);
+    const manifest = await (await second.request.get(manifestUrl.href)).json();
+    assert.equal(new URL(manifest.start_url, manifestUrl).href, base);
+    assert.equal(new URL(manifest.scope, manifestUrl).href, base);
+    assert.equal(manifest.display, "standalone");
+    assert.ok((await second.request.get(new URL(manifest.icons[0].src, manifestUrl).href)).ok());
+
+    await addExpense(second, "6.25", "Phone fixture expense");
+    await waitSynced(second);
+    await first.getByRole("button", { name: "Sync now", exact: true }).click();
+    await waitForEntry(first, "Phone fixture expense");
+    await waitSynced(first);
+
+    offline.add(first.context());
+    await addExpense(first, "8.25", "Offline desktop expense");
+    await openSync(first).getByText(/Sync paused/).waitFor();
+    await addExpense(second, "9.25", "Newer phone expense");
+    await waitSynced(second);
+    const phoneRevision = cloud.revision;
+    offline.delete(first.context());
+    await first.getByRole("button", { name: "Sync now", exact: true }).click();
+    await openSync(first).getByText(/different copies/).waitFor();
+    await waitForEntry(first, "Offline desktop expense");
+    assert.equal(cloud.revision, phoneRevision);
+    first.once("dialog", (dialog) => dialog.accept());
+    await first.getByRole("button", { name: "Use cloud copy", exact: true }).click();
+    await waitForEntry(first, "Newer phone expense");
+    await waitSynced(first);
 
     await first.getByRole("button", { name: "Sign out", exact: true }).click();
     await first
@@ -302,7 +398,7 @@ async function main() {
     assert.equal(registeredPassword, newPassword);
     assert.deepEqual(failures, []);
     console.log(
-      "PASS: registration, PKCE confirmation and recovery, sign-in across browsers, local sign-out, and account ledger separation.",
+      "PASS: account flows, opt-in desktop and mobile sync, cache recovery, Home Screen URLs, and offline conflict protection.",
     );
   } finally {
     if (browser) await browser.close();

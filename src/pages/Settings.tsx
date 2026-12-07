@@ -15,6 +15,7 @@ import { saveBackup } from "../lib/files";
 import { Finance } from "../lib/finance";
 import { parseBackup } from "../lib/model";
 import { playSaveSound } from "../lib/sound";
+import { useLedgerSync } from "../sync";
 import {
   DEFAULT_REMINDER_DAYS,
   isReminderDays,
@@ -22,6 +23,7 @@ import {
 } from "../lib/recurring";
 
 export default function Settings() {
+  const sync = useLedgerSync();
   const {
     state,
     model,
@@ -66,9 +68,12 @@ export default function Settings() {
         throw Error("Backup is too large (10 MB maximum).");
       const restored = parseBackup(await file.text());
       if (!mounted.current) return;
+      const destination = sync.connected
+        ? "the ledger synced to your signed-in devices"
+        : "the open ledger in this browser";
       if (
         !window.confirm(
-          `Restore “${file.name}”? This replaces the open ledger in this browser. Save a backup first if you need a copy.`,
+          `Restore “${file.name}”? This replaces ${destination}. Save a backup first if you need a copy.`,
         )
       )
         return;
@@ -193,7 +198,11 @@ export default function Settings() {
           </span>
           <div>
             <h2 id="settings-reset-title">Start fresh</h2>
-            <p>Clear the open ledger from this browser.</p>
+            <p>
+              {sync.connected
+                ? "Clear the ledger synced to your signed-in devices."
+                : "Clear the open ledger from this browser."}
+            </p>
           </div>
         </div>
         <button

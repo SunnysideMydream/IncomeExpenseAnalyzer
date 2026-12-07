@@ -575,11 +575,13 @@ export function validateState(state: LedgerState) {
       throw Error("Invalid category rename history.");
   return state;
 }
-export function backupSource(state: LedgerState) {
-  const payload = {
+const maxBackupBytes = 10 * 1024 * 1024;
+
+function backupPayload(state: LedgerState, createdAt?: string) {
+  return {
     format: "moneywise-backup",
     version: 2,
-    createdAt: new Date().toISOString(),
+    ...(createdAt && { createdAt }),
     data: Object.fromEntries(
       Object.entries(KEYS).map(([property, key]) => [
         key,
@@ -587,10 +589,24 @@ export function backupSource(state: LedgerState) {
       ]),
     ),
   };
+}
+
+export function ledgerSnapshot(state: LedgerState) {
+  return JSON.stringify(backupPayload(state));
+}
+
+export function parseLedgerSnapshot(text: string): LedgerState {
+  if (new TextEncoder().encode(text).length > maxBackupBytes)
+    throw Error("Cloud ledger is too large (maximum 10 MB).");
+  return readBackupPayload(JSON.parse(text));
+}
+
+export function backupSource(state: LedgerState) {
+  const payload = backupPayload(state, new Date().toISOString());
   return `/* Moneywise backup v2. Import through Moneywise; do not execute. */\nwindow.MONEYWISE_BACKUP_JSON = ${JSON.stringify(JSON.stringify(payload))};\n`;
 }
 export function parseBackup(text: string): LedgerState {
-  if (new TextEncoder().encode(text).length > 10 * 1024 * 1024)
+  if (new TextEncoder().encode(text).length > maxBackupBytes)
     throw Error("Backup file is too large (maximum 10 MB).");
   const lines = text.trim().split(/\r?\n/),
     marker = "window.MONEYWISE_BACKUP_JSON = ";
@@ -605,14 +621,19 @@ export function parseBackup(text: string): LedgerState {
   const serialized = lines[1].slice(marker.length).replace(/;$/, "");
   const payload = JSON.parse(JSON.parse(serialized));
   if (
-    payload?.format !== "moneywise-backup" ||
-    ![1, 2].includes(payload.version) ||
-    !payload.data ||
     lines[0] !==
-      `/* Moneywise backup v${payload.version}. Import through Moneywise; do not execute. */`
+      `/* Moneywise backup v${payload?.version}. Import through Moneywise; do not execute. */`
   )
     throw Error("This is not a supported Moneywise backup.");
-  const values = payload.data;
+  return readBackupPayload(payload);
+}
+
+function readBackupPayload(payload: unknown): LedgerState {
+  assertRecord(payload, "This is not a supported Moneywise backup.");
+  const { version, data: values } = payload;
+  if (payload.format !== "moneywise-backup" || (version !== 1 && version !== 2))
+    throw Error("This is not a supported Moneywise backup.");
+  assertRecord(values, "Backup data is missing.");
   for (const key of [
     "mw-tx",
     "mw-cards",
@@ -624,7 +645,7 @@ export function parseBackup(text: string): LedgerState {
   ])
     if (values[key] === undefined)
       throw Error(`Backup data is missing: ${key}.`);
-  if (payload.version === 2 && !values["mw-workspace"])
+  if (version === 2 && !values["mw-workspace"])
     throw Error("Backup workspace settings are missing.");
   const state = structuredClone(DEFAULTS);
   for (const [property, key] of Object.entries(KEYS))

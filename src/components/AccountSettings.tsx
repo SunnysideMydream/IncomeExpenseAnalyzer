@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { KeyRound, LogIn, LogOut, UserRound } from "lucide-react";
 import { accountRedirectUrl, useAuth } from "../auth";
+import { CloudSyncSettings } from "./CloudSyncSettings";
 import { Segmented } from "./ui/segmented";
 
 type AccountMode = "sign-in" | "register" | "reset";
@@ -118,15 +119,12 @@ export function AccountSettings() {
         <p className="settings-account-note">
           {configured
             ? serviceError
-            : "Connect a Supabase project to enable registration and sign-in across devices."}
+            : "Connect a Supabase project to enable accounts and ledger sync."}
         </p>
       ) : session && !recovery ? (
         <>
           <strong className="account-email">{session.user.email}</strong>
-          <p className="settings-account-note">
-            Your account works across devices. Use a backup to move your ledger
-            between browsers.
-          </p>
+          <CloudSyncSettings />
           <button
             type="button"
             className="secondary"
