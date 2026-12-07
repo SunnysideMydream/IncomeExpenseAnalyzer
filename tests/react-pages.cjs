@@ -1,5 +1,5 @@
-/* Production-build end-to-end regression. All financial fixtures live in
-   disposable Edge profiles. Never connects to the user's localhost/profile. */
+/* Browser regression against the production build and a synthetic local preview.
+   Never connects to the user's running preview or browser profile. */
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict"),
   fs = require("node:fs"),
@@ -7,7 +7,7 @@ const assert = require("node:assert/strict"),
   path = require("node:path"),
   os = require("node:os");
 const Finance = require("../finance-core.js"),
-  snapshot = require("../data.json");
+  snapshot = require("./fixtures/workbook-sample.cjs");
 const root = path.resolve(__dirname, "../dist"),
   entry = fs.existsSync(path.join(root, "index.html"))
     ? "index.html"
@@ -137,6 +137,8 @@ const pack = (data) =>
 const backup = (data, version = 2) =>
   `/* Moneywise backup v${version}. Import through Moneywise; do not execute. */\nwindow.MONEYWISE_BACKUP_JSON = ${JSON.stringify(JSON.stringify({ format: "moneywise-backup", version, data }))};\n`;
 let browser,
+  vite,
+  localServer,
   base,
   checks = 0;
 const errors = [],
@@ -146,7 +148,7 @@ async function run(name, fn) {
   checks++;
   console.log(`PASS ${checks}: ${name}`);
 }
-async function setup(data, options = {}, { stepAnimationClock = false } = {}) {
+async function setup(data, options = {}, { stepAnimationClock = false, url = base } = {}) {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1050 },
     timezoneId: "Asia/Bangkok",
@@ -199,9 +201,25 @@ async function setup(data, options = {}, { stepAnimationClock = false } = {}) {
       },
     });
   }, { fixtureTime: Date.parse("2026-10-21T05:00:00Z"), stepAnimationClock });
-  await page.goto(base);
+  await page.goto(url);
   await page.locator("[data-page=overview]").waitFor();
   return { page, context };
+}
+async function startFixturePreview() {
+  const { createServer } = await import("vite");
+  vite = await createServer({
+    server: { middlewareMode: true, hmr: false, watch: null },
+  });
+  localServer = http.createServer((req, res) => {
+    if (req.url === "/data.json") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(snapshot));
+      return;
+    }
+    vite.middlewares(req, res);
+  });
+  await new Promise((resolve) => localServer.listen(0, "127.0.0.1", resolve));
+  return `http://127.0.0.1:${localServer.address().port}/`;
 }
 async function nav(page, view) {
   await page.locator(`.nav-item[data-view=${view}]`).click();
@@ -1202,15 +1220,35 @@ async function screenshot(page, name) {
     delete v1["mw-budgets"];
     delete v1["mw-category-aliases"];
     delete v1["mw-tx-overrides"];
-    const legacy = await setup({});
+    const guest = await setup({});
     await run(
-      "Published workbook snapshot loads all legacy records/cards/plans without writing storage",
+      "Public build opens an empty guest ledger and excludes the private workbook",
+      async () => {
+        const p = guest.page;
+        assert.deepEqual(await raw(p), {});
+        assert.equal((await p.request.get(`${base}data.json`)).status(), 404);
+        assert.equal(
+          fs.readdirSync(path.join(root, "assets")).some((file) => /^data-[^/]+\.json$/.test(file)),
+          false,
+        );
+        await nav(p, "cards");
+        assert.equal(await p.locator("[data-space-card]").count(), 0);
+        await nav(p, "installments");
+        assert.equal(await p.locator(".plan-card").count(), 0);
+        await nav(p, "settings");
+        assert.match(await p.locator(".settings-counts").innerText(), /Transactions\s+0/);
+        assert.deepEqual(await raw(p), {});
+      },
+    );
+    const legacy = await setup({}, {}, { url: await startFixturePreview() });
+    await run(
+      "Private local preview loads workbook records, cards and plans without writing storage",
       async () => {
         assert.deepEqual(await raw(legacy.page), {});
         await nav(legacy.page, "cards");
-        assert.equal(await legacy.page.locator("[data-space-card]").count(), 9);
+        assert.equal(await legacy.page.locator("[data-space-card]").count(), snapshot.cardCycles.length);
         await nav(legacy.page, "installments");
-        assert.equal(await legacy.page.locator(".plan-card").count(), 17);
+        assert.equal(await legacy.page.locator(".plan-card").count(), snapshot.installments.length);
       },
     );
     await run(
@@ -1289,27 +1327,33 @@ async function screenshot(page, name) {
         );
       },
     );
+    await legacy.context.close();
     await run(
-      "Original v1 backup restores with workbook defaults and local records intact",
+      "Original v1 backup restores saved records on the public build without the workbook",
       async () => {
-        await load(legacy.page, backup(v1, 1));
-        await legacy.page.waitForFunction(
+        const p = guest.page;
+        await load(p, backup(v1, 1));
+        await p.waitForFunction(
           () => JSON.parse(localStorage.getItem("mw-tx")).length === 25,
         );
         assert.equal(
-          (await stored(legacy.page, "mw-workspace")).mode,
+          (await stored(p, "mw-workspace")).mode,
           "workbook",
         );
         assert.equal(
-          (await stored(legacy.page, "mw-cards"))[0].name,
+          (await stored(p, "mw-cards"))[0].name,
           "Everyday Violet",
         );
+        await p.locator("[data-page=overview]").waitFor();
+        await nav(p, "settings");
+        assert.match(await p.locator(".settings-counts").innerText(), /Transactions\s+25/);
+        await p.getByText(/This workspace references an older workbook/).waitFor();
       },
     );
     await run(
       "System reduced motion and rapid fluid navigation leave exactly one active page",
       async () => {
-        const p = legacy.page,
+        const p = guest.page,
           before = await raw(p);
         await p.emulateMedia({ reducedMotion: "reduce" });
         await p.waitForFunction(
@@ -1350,7 +1394,7 @@ async function screenshot(page, name) {
         );
       },
     );
-    await legacy.context.close();
+    await guest.context.close();
     await run(
       "Rich multi-month charts, reserved-name categories and narrow layouts keep exact ledger amounts",
       async () => {
@@ -3688,10 +3732,12 @@ async function screenshot(page, name) {
     assert.deepEqual(errors, [], "Browser runtime errors");
     assert.deepEqual(external, [], "All assets must be bundled locally");
     console.log(
-      `\n${checks} production React checks passed. All nine pages, old/new data, backups and GitHub Pages subpath verified.`,
+      `\n${checks} React browser checks passed. All nine pages, public and local ledgers, backups and GitHub Pages subpath verified.`,
     );
   } finally {
     if (browser) await browser.close();
+    if (vite) await vite.close();
+    if (localServer) await new Promise((resolve) => localServer.close(resolve));
     await new Promise((resolve) => server.close(resolve));
   }
 })().catch((error) => {

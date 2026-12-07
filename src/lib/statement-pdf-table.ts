@@ -8,6 +8,7 @@ import {
   type Column,
   type StatementFile,
 } from "./statement-import";
+import { firstChoicePdfTable } from "./statement-pdf-first-choice";
 import type { StatementKind } from "./statement-source";
 
 export interface PdfMark {
@@ -151,6 +152,10 @@ function pdfTableRow(line: PdfMark[], slots: Slot[]) {
 }
 
 export function statementPdfTable(pages: PdfMark[][]): StatementFile {
+  const linePages = pages.map(pdfLines);
+  const firstChoice = firstChoicePdfTable(linePages);
+  if (firstChoice) return firstChoice;
+
   const rows: Partial<Record<Column, string>>[] = [];
   const warnings: string[] = [];
   const roles = new Set<Column>();
@@ -160,12 +165,11 @@ export function statementPdfTable(pages: PdfMark[][]): StatementFile {
     accountLast4: undefined as string | undefined,
     statementKind: undefined as StatementKind | undefined,
   };
-  for (const [index, marks] of pages.entries()) {
-    if (!marks.length) {
+  for (const [index, lines] of linePages.entries()) {
+    if (!lines.length) {
       warnings.push("Page " + (index + 1) + " has no readable text.");
       continue;
     }
-    const lines = pdfLines(marks);
     const header = findPdfHeader(lines);
     const preamble = lines.slice(0, header?.index ?? 12);
     const firstRecord = header

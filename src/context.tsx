@@ -12,7 +12,7 @@ import {
 import { useSystemReducedMotion } from "./lib/motion";
 import { scrollWorkspaceTo } from "./lib/scroll";
 import { Finance } from "./lib/finance";
-import { createLedgerStore, KEYS, selectLedger } from "./lib/model";
+import { createLedgerStore, emptyWorkbook, KEYS, selectLedger } from "./lib/model";
 import { viewFromHash } from "./lib/routes";
 import type { LedgerModel, LedgerStore } from "./lib/model";
 import type {
@@ -33,6 +33,7 @@ export interface AppContextType {
   state: LedgerState;
   store: LedgerStore;
   model: LedgerModel;
+  hasWorkbook: boolean;
   view: View;
   navigate: (view: View) => void;
   month: string;
@@ -73,10 +74,11 @@ export function AppProvider({
   storagePrefix = "",
   children,
 }: {
-  workbook: Workbook;
+  workbook: Workbook | null;
   storagePrefix?: string;
   children: ReactNode;
 }) {
+  const baseline = useMemo(() => workbook ?? emptyWorkbook(), [workbook]);
   const [store] = useState(() =>
     createLedgerStore(
       {
@@ -86,8 +88,8 @@ export function AppProvider({
         removeItem: (key) =>
           window.localStorage.removeItem(storagePrefix + key),
       },
-      workbook,
-      storagePrefix ? "fresh" : "workbook",
+      baseline,
+      workbook && !storagePrefix ? "workbook" : "fresh",
     ),
   );
   const state = useSyncExternalStore(
@@ -95,7 +97,7 @@ export function AppProvider({
     store.getSnapshot,
     store.getSnapshot,
   );
-  const model = useMemo(() => selectLedger(state, workbook), [state, workbook]);
+  const model = useMemo(() => selectLedger(state, baseline), [state, baseline]);
   const date = Finance.localDate();
   const today = date.slice(0, 7);
   const [view, setView] = useState<View>(() =>
@@ -225,6 +227,7 @@ export function AppProvider({
         state,
         store,
         model,
+        hasWorkbook: workbook !== null,
         view,
         navigate,
         month,

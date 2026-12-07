@@ -49,7 +49,8 @@ function Brand({ onClick }: { onClick: () => void }) {
 }
 
 export default function App() {
-  const { state, model, view, navigate, calm, open, dialog } = useApp();
+  const { state, model, hasWorkbook, view, navigate, calm, open, dialog } =
+    useApp();
   const sync = useLedgerSync();
   const [intro, setIntro] = useState(false);
   useWorkspaceScroll(calm, Boolean(dialog) || intro, view);
@@ -250,11 +251,11 @@ export default function App() {
             <WorkspacePages name={name} />
             <footer className="space-footer">
               <div className="source-note">
-                {state.workspace.mode === "fresh"
-                  ? sync.connected
+                {hasWorkbook && state.workspace.mode === "workbook"
+                  ? `Workbook history + your entries · ${model.transactions.length} recorded days & transactions`
+                  : sync.connected
                     ? "Your personal ledger · account sync"
-                    : "Your personal ledger · data stays in this browser"
-                  : `Workbook history + your entries · ${model.transactions.length} recorded days & transactions`}
+                    : "Your personal ledger · data stays in this browser"}
                 <br />
                 Save data regularly to keep a portable backup.
               </div>

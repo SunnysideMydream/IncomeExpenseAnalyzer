@@ -1,6 +1,10 @@
 # Local data source and development artifacts
+/data.json
+savedata*.js
+*.pdf
 *.xlsx
-# Synthetic workbook used by the statement import browser test
+# Synthetic documents used by the statement import browser test
+!/tests/fixtures/*-statement-sample.pdf
 !/tests/fixtures/bank-statement-sample.xlsx
 __pycache__/
 .DS_Store

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import workbookJSON from "../data.json";
+import workbookFixture from "./fixtures/workbook-sample.cjs";
 import {
   backupSource,
   createLedgerStore,
@@ -20,7 +20,7 @@ import type {
   Transaction,
   Workbook,
 } from "../src/types";
-const workbook = workbookJSON as unknown as Workbook;
+const workbook: Workbook = workbookFixture;
 function memory(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));
   return {
@@ -342,8 +342,8 @@ describe("React data compatibility", () => {
   it("retains all workbook records, stable IDs and original monthly totals", () => {
     const model = selectLedger(structuredClone(DEFAULTS), workbook);
     expect(model.transactions).toHaveLength(workbook.records.length);
-    expect(model.cards).toHaveLength(9);
-    expect(model.plans).toHaveLength(17);
+    expect(model.cards).toHaveLength(workbook.cardCycles.length);
+    expect(model.plans).toHaveLength(workbook.installments.length);
     for (const month of Finance.months(model.transactions)) {
       expect(
         Finance.totals(

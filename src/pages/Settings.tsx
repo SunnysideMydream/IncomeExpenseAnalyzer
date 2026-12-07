@@ -27,6 +27,7 @@ export default function Settings() {
   const {
     state,
     model,
+    hasWorkbook,
     store,
     open,
     navigate,
@@ -36,6 +37,7 @@ export default function Settings() {
     setTxMode,
     notify,
   } = useApp();
+  const usesWorkbook = state.workspace.mode === "workbook";
   const fileInput = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -107,9 +109,9 @@ export default function Settings() {
           <div>
             <h2 id="settings-data-title">Data & backups</h2>
             <p>
-              {state.workspace.mode === "fresh"
-                ? "Personal ledger"
-                : "Workbook history + your entries"}
+              {usesWorkbook && hasWorkbook
+                ? "Workbook history + your entries"
+                : "Personal ledger"}
             </p>
           </div>
         </div>
@@ -131,6 +133,12 @@ export default function Settings() {
           Save a portable backup of this ledger or restore an existing Moneywise
           backup.
         </p>
+        {usesWorkbook && !hasWorkbook && (
+          <p className="settings-copy">
+            This workspace references an older workbook. Open the local preview
+            with the private snapshot to see those original rows.
+          </p>
+        )}
         <div className="settings-actions">
           <button
             type="button"

@@ -1,6 +1,6 @@
 # Moneywise — Project Notes
 
-Last updated 2026-11-22
+Last updated 2026-12-07
 
 ## Project goal
 
@@ -12,7 +12,7 @@ The application is based on the manually maintained workbook:
 
 The long-term goal is to make it easy to record transactions, understand spending patterns, track card usage and recurring bills, plan installment purchases, and review monthly financial health from one readable workspace.
 
-The app now supports a fresh personal workspace: **Clear data → optionally download a backup → type CLEAR → confirm**. This removes finance records for this site in this browser and keeps the bundled workbook history excluded on subsequent visits. The source Excel file and repository snapshot are unchanged. Clearing or testing the app does not automatically clear data in the user's normal browser profile.
+A new visitor starts with an empty guest ledger. To reset an existing ledger, open **Settings → Clear data**, download a backup if needed, and type **CLEAR** to confirm. The original Excel file and the private local snapshot stay separate from the open ledger.
 
 ## Core functions
 
@@ -143,7 +143,7 @@ The app now supports a fresh personal workspace: **Clear data → optionally dow
 
 The active application is **React + TypeScript + Vite**. The frontend deploys as a static site and can connect directly to a configured Supabase Auth project.
 
-- `index.html` / `src/main.tsx` — React entry, local snapshot loading and startup error handling.
+- `index.html` / `src/main.tsx` — React entry and optional development-only snapshot loading.
 - `src/App.tsx` — responsive rail and topbar, theme, and global navigation.
 - `src/components/WorkspacePages.tsx` — lazy page loading, interruptible GSAP swipes, and each page's arrival timeline.
 - `src/lib/scroll.ts` — Lenis document scrolling, shared GSAP timing, and per-page ScrollTrigger reveals that clean up on exit.
@@ -161,7 +161,7 @@ The active application is **React + TypeScript + Vite**. The frontend deploys as
 - `src/components/BalanceArtwork.tsx` and `src/lib/balance-sculpture.ts` — pointer-responsive Three.js ribbon in the optional Welcome, loaded as a separate chunk with a CSS fallback.
 - `src/components/CategoryChange.tsx`, `MonthlyRecap.tsx`, and `src/lib/recap.ts` — month-over-month allocation comparison, transaction drill-through, and an in-browser PNG recap.
 - `src/components/WelcomePage.tsx` / `Assets/moneywise-welcome.png` — optional photographic welcome with real workspace totals and direct page/entry actions. It is lazy-loaded and never gates startup; open Welcome on desktop or Replay welcome in the footer.
-- `data.json` — unchanged published workbook snapshot, bundled as a local build asset.
+- `data.json` — optional private workbook snapshot, ignored by Git and read only by the local development preview.
 - `Assets/shadcnspace asset/` — preserved original examples; see `ASSET-INTEGRATION.md`.
 - `Start-Preview.ps1` / `Start-Preview.cmd` — hidden loopback-only Vite launcher with identity/runtime checks and concurrent-start protection.
 - `.github/workflows/pages.yml` — lockfile installation, data tests, build, production browser tests and Pages deployment for future authorized pushes.
@@ -173,7 +173,7 @@ Downloaded bubble/GSAP/ASCII effects and earlier CSS layers remain on disk. They
 User-created changes are stored in browser `localStorage` using these keys:
 
 - `mw-tx` — added transactions.
-- `mw-tx-overrides` — edits and deletion markers for imported daily records; the published snapshot is never modified by these actions.
+- `mw-tx-overrides` — edits and deletion markers for original workbook rows. These edits are stored separately from the private snapshot.
 - `mw-cards` — added credit and cash cards.
 - `mw-plans` — added installment plans.
 - `mw-category-meta` — category names, types, and colors.
@@ -517,16 +517,11 @@ The overview uses grouped income/spending bars or bounded smooth areas for up to
 - Compare manually selected cards over time with a configurable display limit, defaulting to four.
 - Keep workbook payment totals distinct from purchases tagged to a card in the transaction ledger.
 
-### Data persistence is browser-local only
+### Guest storage and account sync
 
-Data created in the app is stored in `localStorage`. It is not synchronized across browsers, devices, or GitHub Pages deployments.
+Guest data is stored in `localStorage` for the current browser and site address. Signed-in users can enable sync through Settings to use the same account ledger across devices. **Save data** and **Load data** remain available in both modes.
 
-Fresh mode excludes the snapshot from the current ledger; it does not delete `data.json` from the repository or published site. Browser storage is also specific to the site's origin: localhost and GitHub Pages have separate workspaces. Use Save data / Load data to move the current workspace between them.
-
-Recommended next step:
-
-- Continue using Save data / Load data for restorable backups and CSV for spreadsheet analysis.
-- Consider a backend only after the data model and privacy requirements are clear.
+Public builds open without the workbook snapshot. An existing workspace still loads its saved entries and keeps its workbook references for use with the private local snapshot. The local preview and GitHub Pages have separate guest storage.
 
 ### Search and settings scope
 

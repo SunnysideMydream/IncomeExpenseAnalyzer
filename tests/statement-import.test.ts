@@ -112,6 +112,9 @@ describe("bank statement dates and amounts", () => {
 });
 
 describe("PDF statement table extraction", () => {
+  const line = (y: number, items: [string, number, number][]): PdfMark[] =>
+    items.map(([text, left, right]) => ({ text, left, right, y }));
+
   it("distinguishes card billing from bank account headers and reads only masked suffixes", () => {
     expect(
       statementIdentity(
@@ -192,8 +195,6 @@ describe("PDF statement table extraction", () => {
     ]);
   });
   it("keeps an SCB-style description after the balance and treats debit and credit as separate columns", () => {
-    const line = (y: number, items: [string, number, number][]): PdfMark[] =>
-      items.map(([text, left, right]) => ({ text, left, right, y }));
     const doc = statementPdfTable([
       [
         ...line(760, [["SCB Historical Statement", 30, 180]]),
@@ -247,6 +248,94 @@ describe("PDF statement table extraction", () => {
       ["Refund", 100, 0],
     ]);
     expect(result.reconciled).toBe(2);
+  });
+  it("reads First Choice rows under graphical headers and uses the printed transaction total", () => {
+    const purchase = (
+      y: number,
+      date: string,
+      posted: string,
+      note: string,
+      amount: string,
+    ) =>
+      line(y, [
+        [date, 52, 86],
+        [posted, 113, 147],
+        [note, 167, 330],
+        [amount, 540, 569],
+      ]);
+    const firstPage = [
+      ...line(735, [["Billing Statement / Receipt", 389, 565]]),
+      ...line(716, [["หมายเลขบัตร", 269, 308]]),
+      ...line(712, [["4444 44XX XXXX 1024", 333, 407]]),
+      ...line(708, [["Card Number", 269, 316]]),
+      ...line(694, [
+        ["18/11/69", 337, 372],
+        ["05/12/69", 485, 519],
+      ]),
+      ...line(680, [["Minimum Payment Due", 417, 485]]),
+      ...line(458, [["บัตรเครดิตกรุงศรี / Credit Card", 42, 255]]),
+      ...line(390, [
+        ["Previous balance", 168, 239],
+        ["260.00", 541, 569],
+      ]),
+      ...purchase(374, "03/11/69", "04/11/69", "Mobile banking transfer", "-120.00"),
+      ...line(362, [
+        ["/ Total Payments", 441, 505],
+        ["-120.00", 541, 569],
+      ]),
+      ...purchase(288, "12/11/69", "13/11/69", "Corner shop", "75.25"),
+    ];
+    const secondPage = [
+      ...purchase(690, "13/11/69", "14/11/69", "Book shop", "145.50"),
+      ...purchase(677, "14/11/69", "15/11/69", "Return credit", "-20.00"),
+      ...line(245, [
+        ["/ Transaction Amount", 425, 505],
+        ["200.75", 540, 569],
+      ]),
+      ...line(232, [
+        ["/ Total Payment Due For Credit Card", 369, 505],
+        ["340.75", 540, 569],
+      ]),
+    ];
+    const notice = line(735, [["Card statement terms", 34, 174]]);
+    const doc = statementPdfTable([firstPage, secondPage, notice]);
+    expect(doc).toMatchObject({
+      bank: "Krungsri",
+      verifiedBank: "Krungsri",
+      accountLast4: "1024",
+      statementKind: "card",
+      warnings: [],
+    });
+    const table = doc.sheets[0];
+    expect(table.rows[2].slice(0, 2)).toEqual(["12/11/69", "13/11/69"]);
+    const { index, columns } = statementHeader(table.rows);
+    const result = parseStatementRows(
+      table, index, columns, "signed", "day-first", false, "card",
+    );
+    expect(result.issues).toEqual([]);
+    expect(
+      result.rows.map(({ date, income, expense, adjustment }) => [
+        date, income, expense, adjustment,
+      ]),
+    ).toEqual([
+      ["2026-11-03", 120, 0, "card repayment"],
+      ["2026-11-12", 0, 75.25, undefined],
+      ["2026-11-13", 0, 145.5, undefined],
+      ["2026-11-14", 20, 0, "card credit or refund"],
+    ]);
+    expect(statementPdfTable([firstPage, secondPage.slice(4)]).warnings).toEqual(
+      [expect.stringContaining("differ from the statement's transaction total")],
+    );
+    expect(() =>
+      statementPdfTable([
+        firstPage,
+        [
+          ...line(730, [["Card Number", 269, 316]]),
+          ...line(726, [["4444 44XX XXXX 9087", 333, 407]]),
+          ...secondPage,
+        ],
+      ]),
+    ).toThrow(/multiple card numbers/);
   });
   it("asks for a readable export when a PDF has no text", () => {
     expect(() => statementPdfTable([[]])).toThrow(/scan or photo/);

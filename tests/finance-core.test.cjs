@@ -1,8 +1,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const F = require('../finance-core.js');
-const workbook = JSON.parse(fs.readFileSync(require('node:path').join(__dirname,'../data.json'),'utf8'));
+const workbook = require('./fixtures/workbook-sample.cjs');
 const entry = (extra={}) => ({date:'2026-10-13',income:0,expense:12.34,categories:{Lunch:12.34},note:'Lunch',...extra});
 
 test('imported records retain stable IDs and edits never mutate workbook data',()=>{

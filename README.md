@@ -19,6 +19,8 @@ pnpm dev
 
 Open **http://localhost:8766/**. Vite compiles TSX and refreshes the page as source files change. Do not open `index.html` directly or serve the source folder using Python; browsers cannot run the uncompiled TSX entry.
 
+The local preview can read an optional private `data.json` snapshot beside `package.json` for an older workbook workspace. Keep that file local. Git ignores it and the production build omits it.
+
 On Windows, double-click **Start-Preview.cmd** to start or reuse a hidden, loopback-only Vite server on port 8766. The launcher verifies both the Moneywise document and Vite runtime and retries transient startup delays. It uses installed Node or the bundled Codex Node runtime. Install dependencies once before using it.
 
 ### Start at Windows sign-in
@@ -44,7 +46,7 @@ The deployable website is **dist/**, not the TypeScript source tree. Vite uses r
 
 A build/test/deploy workflow is provided in [.github/workflows/pages.yml](.github/workflows/pages.yml). Before your next publication, set **GitHub repository → Settings → Pages → Source → GitHub Actions**, then push your changes to `main` when ready. The workflow installs the lockfile, runs data checks, builds, tests the built pages, and publishes only `dist/`. Do not keep the old “Deploy from branch / root” setting for the new TSX source. See [Vite deployment guidance](https://vite.dev/guide/static-deploy.html#github-pages).
 
-No GitHub settings, commits, pushes or live deployments are performed by the migration itself. Keeping your existing GitHub Pages origin preserves the browser data for that site.
+Share the [Moneywise Pages site](https://sunnysidemydream.github.io/IncomeExpenseAnalyzer/) to let friends start with an empty guest ledger. Account sign-in remains optional for cross-device sync. Returning visitors keep their saved entries at the same address and can restore a `savedata.js` backup through Settings. The public site omits original workbook rows.
 
 ## Connect your Supabase project
 
@@ -79,6 +81,7 @@ No GitHub settings, commits, pushes or live deployments are performed by the mig
 - Transactions: daily summaries or monthly totals, combined filters, day sorting, ten-day pages, colored details, add/edit/duplicate/delete with Undo, and CSV export across all matching pages.
 - **Accounts** stores a nickname, bank, optional last four or five digits, and two cover colors. Set an active account as the default for new transactions. Monthly figures show recorded money in, money out, and net activity. Archiving keeps past transactions and their account labels available.
 - **Import statement** accepts THB CSV, TSV, XLSX, and text PDFs with recognizable transaction tables. Open it from Transactions, an account, or a card. For PDFs, confirm the detected statement type and select its destination. Moneywise checks a recognized issuer and masked ending against the selected account or card before showing a preview. Enter the PDF password when prompted.
+- Krungsri First Choice PDFs use a dedicated reader for their statement layout. The preview keeps transaction and posting dates and lists card repayments separately from purchases.
 - Bank previews include deposits, withdrawals, and available balance checks. Card previews show purchases and fees, with repayments, credits, refunds, and cash advances listed separately. Bank rows that look like a card repayment start unchecked. Review the dates, amounts, categories, and selection before saving. Reimports of matching rows are skipped for the destination. The browser reads the file locally. Backups include the imported entries and source labels.
 - **Calendar** has month and agenda views. Click a date or press Enter on it to open the day panel beside the calendar on wide screens or below it on phones. The calendar stays interactive. Select a renewal to edit its subscription, or use **Review charge** in the day panel to record, link, or skip an occurrence. Arrow keys move between dates, Page Up and Page Down change months, and Escape inside Calendar closes the panel.
 - **Cards** offers brushed metal, prism glass, and contour finishes in either card section, alongside the gradient and network controls. Hover briefly to see the back, tap on a touchscreen, or focus the card and press Enter. Save an optional closing day and payment due day for either a credit card or cash card. Use **Simulate purchase** to estimate the statement and due date from a purchase or posting date. The estimate includes the closing day and clamps short months to their last day. [KBank statement and due date definitions](https://www.kasikornbank.com/th/Download/Level4_doc/CreditCardManual.pdf)
@@ -117,7 +120,7 @@ Entering a website in either editor looks up the icon using its public hostname.
 
 ## Verification
 
-The latest build passed **69 data and calculation checks**, **49 production-browser scenarios**, and the account flow test against a simulated Supabase service. [Validation history](project.md#validation-completed)
+The latest build passed **75 data and calculation checks**, **53 browser scenarios**, and the account and sync suite against a simulated Supabase service. [Validation history](project.md#validation-completed)
 
 ```powershell
 pnpm typecheck
@@ -127,7 +130,7 @@ pnpm test:pages
 pnpm test:auth
 ```
 
-The React browser suite exercises the production build across all nine pages, with old and new ledgers, backups, mobile layouts, keyboard controls, themes, and GitHub Pages paths. The sign-in suite builds a temporary configured copy and uses disposable browser profiles. Both default to Microsoft Edge. To use Chromium, install it with `pnpm exec playwright install chromium` and set `PLAYWRIGHT_CHANNEL=chromium`. Set `MW_SCREENSHOT_DIR` to an existing directory to save page screenshots.
+The React browser suite exercises the production build across all nine pages, with guest ledgers, backups, mobile layouts, keyboard controls, themes, and GitHub Pages paths. Workbook compatibility uses a synthetic fixture in a separate loopback preview. The sign-in suite builds a temporary configured copy and uses disposable browser profiles. Both default to Microsoft Edge. To use Chromium, install it with `pnpm exec playwright install chromium` and set `PLAYWRIGHT_CHANNEL=chromium`. Set `MW_SCREENSHOT_DIR` to an existing directory to save page screenshots.
 
 Windows-only `node tests/preview-startup.cjs` checks the parent-project hook command, cold startup, slow runtime readiness, reuse, concurrent launches, and occupied-port safety on temporary ports.
 

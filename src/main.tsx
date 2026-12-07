@@ -6,7 +6,6 @@ import { AuthProvider, useAuth } from "./auth";
 import { keepInstalledStorage, LedgerSyncProvider } from "./sync";
 import { LiquidWelcome } from "./components/shadcnspace/TextEffects";
 import type { Workbook } from "./types";
-import workbookUrl from "../data.json?url";
 import "lenis/dist/lenis.css";
 import "../space.css";
 import "./styles.css";
@@ -26,54 +25,38 @@ try {
 }
 function Bootstrap() {
   const { ready, storagePrefix } = useAuth();
-  const [workbook, setWorkbook] = useState<Workbook | null>(null),
-    [error, setError] = useState(""),
-    [attempt, setAttempt] = useState(0);
+  const [workbook, setWorkbook] = useState<Workbook | null | undefined>(
+    import.meta.env.DEV ? undefined : null,
+  );
   useEffect(() => {
     void keepInstalledStorage().catch(() => {});
   }, []);
   useEffect(() => {
+    // The original workbook is an optional private file in the local preview.
+    if (!import.meta.env.DEV) return;
     const controller = new AbortController();
-    fetch(workbookUrl, { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok)
-          throw Error(
-            `Workbook snapshot could not be opened (${response.status}).`,
-          );
-        return response.json();
+    fetch(`${import.meta.env.BASE_URL}data.json`, { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: Workbook | null) => {
+        if (controller.signal.aborted) return;
+        const valid =
+          data &&
+          [
+            data.records,
+            data.categories,
+            data.months,
+            data.installments,
+            data.cardCycles,
+            data.cardPayments,
+          ].every(Array.isArray);
+        setWorkbook(valid ? data : null);
       })
-      .then((data) => {
-        if (!Array.isArray(data.records) || !Array.isArray(data.months))
-          throw Error("The workbook snapshot has an invalid format.");
-        setWorkbook(data);
-      })
-      .catch((error) => {
-        if (error.name !== "AbortError") setError(error.message);
+      .catch(() => {
+        if (!controller.signal.aborted) setWorkbook(null);
       });
     return () => controller.abort();
-  }, [attempt]);
-  if (error)
-    return (
-      <main className="react-boot-error">
-        <WalletMark />
-        <h1>Your data is still safe.</h1>
-        <p>{error}</p>
-        <p>
-          No saved ledger data has been changed. Check the connection or preview
-          server, then retry.
-        </p>
-        <button
-          className="primary"
-          onClick={() => {
-            setError("");
-            setAttempt((value) => value + 1);
-          }}
-        >
-          Try again
-        </button>
-      </main>
-    );
-  return workbook && ready ? (
+  }, []);
+  return ready && workbook !== undefined ? (
     <AppProvider
       key={storagePrefix}
       workbook={workbook}
@@ -85,13 +68,6 @@ function Bootstrap() {
     </AppProvider>
   ) : (
     <LiquidWelcome />
-  );
-}
-function WalletMark() {
-  return (
-    <div className="space-brand-mark" aria-hidden="true">
-      M
-    </div>
   );
 }
 createRoot(document.getElementById("root")!).render(
