@@ -1333,9 +1333,8 @@ async function screenshot(page, name) {
       async () => {
         const p = guest.page;
         await load(p, backup(v1, 1));
-        await p.waitForFunction(
-          () => JSON.parse(localStorage.getItem("mw-tx")).length === 25,
-        );
+        await p.locator("#ledger-notice").getByText("Backup restored.", { exact: true }).waitFor();
+        assert.equal((await stored(p, "mw-tx")).length, 25);
         assert.equal(
           (await stored(p, "mw-workspace")).mode,
           "workbook",
