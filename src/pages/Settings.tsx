@@ -3,6 +3,7 @@ import {
   ArrowDownToLine,
   Bell,
   Database,
+  PencilLine,
   Settings2,
   Trash2,
   Upload,
@@ -10,10 +11,12 @@ import {
 } from "lucide-react";
 import { EMPTY_FILTERS, useApp } from "../context";
 import { AccountSettings } from "../components/AccountSettings";
+import { ProfileAvatar } from "../components/ProfileAvatar";
 import { NumberField } from "../components/ui/number-field";
 import { saveBackup } from "../lib/files";
 import { Finance } from "../lib/finance";
 import { parseBackup } from "../lib/model";
+import { profileDisplayName } from "../lib/profile";
 import { playSaveSound } from "../lib/sound";
 import { useLedgerSync } from "../sync";
 import {
@@ -96,6 +99,28 @@ export default function Settings() {
 
   return (
     <div className="settings-layout">
+      <section
+        className="settings-panel settings-profile"
+        data-page-enter="lead"
+        aria-labelledby="settings-profile-title"
+      >
+        <div className="settings-profile-summary">
+          <ProfileAvatar profile={state.workspace.profile} />
+          <div className="settings-profile-copy">
+            <h2 id="settings-profile-title">Profile</h2>
+            <p>
+              {profileDisplayName(state.workspace.profile) || "Choose a username and photo"}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => open({ kind: "profile" })}
+        >
+          <PencilLine size={16} /> Edit profile
+        </button>
+      </section>
       <section
         className="settings-panel settings-data"
         data-scroll-reveal

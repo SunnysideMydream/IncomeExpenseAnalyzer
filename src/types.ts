@@ -110,10 +110,15 @@ export interface CategoryMeta {
   type: "Expense" | "Income" | "Both";
   color: string;
 }
+export interface WorkspaceProfile {
+  name: string;
+  username?: string;
+  avatar?: string;
+}
 export interface Workspace {
   mode: "workbook" | "fresh";
   startedAt?: string;
-  profile?: { name: string };
+  profile?: WorkspaceProfile;
   density?: "comfortable" | "compact";
   motion?: "full" | "reduced";
   soundEffects?: boolean;
@@ -212,5 +217,11 @@ export type DialogState =
   | { kind: "renewal"; subscriptionId: string; date: string }
   | {
       kind:
-        "budget" | "clear" | "preferences" | "search" | "reminders" | "recap";
+        | "budget"
+        | "clear"
+        | "preferences"
+        | "profile"
+        | "search"
+        | "reminders"
+        | "recap";
     };

@@ -11,10 +11,12 @@ export function DropdownMenu({
   trigger,
   items,
   label,
+  heading,
 }: {
   trigger: ReactNode;
   items: MenuItem[];
   label: string;
+  heading?: ReactNode;
 }) {
   return (
     <Dropdown.Root>
@@ -27,6 +29,7 @@ export function DropdownMenu({
           sideOffset={10}
           aria-label={label}
         >
+          {heading && <Dropdown.Label asChild>{heading}</Dropdown.Label>}
           {items.map((item) => (
             <Dropdown.Item
               key={item.label}

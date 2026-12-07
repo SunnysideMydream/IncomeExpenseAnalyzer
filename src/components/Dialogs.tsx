@@ -2,8 +2,10 @@ import {
   Fragment,
   lazy,
   Suspense,
+  useEffect,
   useRef,
   useState,
+  type ChangeEvent,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -16,6 +18,7 @@ import {
   FileText,
   Flag,
   Gift,
+  ImagePlus,
   Power,
   Repeat2,
   ShieldCheck,
@@ -75,6 +78,9 @@ import { NumberField } from "./ui/number-field";
 import { CommandPalette } from "./CommandPalette";
 import { ChargeDate } from "./common";
 import { AccountBook } from "./AccountBook";
+import { ProfileAvatar } from "./ProfileAvatar";
+import { COVER_PHOTO_TYPES, prepareCoverPhoto } from "../lib/cover-photo";
+import { profileDisplayName, USERNAME_MAX_LENGTH } from "../lib/profile";
 import { findCardArtwork } from "../lib/card-artwork";
 import { knownIssuer, STATEMENT_BANKS } from "../lib/statement-source";
 import {
@@ -129,8 +135,9 @@ const labels: Record<DialogState["kind"], [string, string]> = {
   ],
   preferences: [
     "Make yourself at home",
-    "A few details for your local workspace.",
+    "Set the workspace name, spacing, and motion.",
   ],
+  profile: ["Edit profile", "Choose the username and photo shown in Moneywise."],
   search: [
     "Search Moneywise",
     "Find a record, open a page, or start an entry.",
@@ -217,7 +224,11 @@ export function Dialogs() {
                               ".wallet-keyboard-toggle",
                             )
                         : previous
-                      : document.querySelector<HTMLElement>(".nav-item.active");
+                      : document.querySelector<HTMLElement>(
+                          dialog.kind === "profile"
+                            ? ".space-profile-trigger"
+                            : ".nav-item.active, .mobile-nav-toggle",
+                        );
                     target?.focus();
                   }}
                 >
@@ -294,6 +305,8 @@ function DialogBody({ dialog }: { dialog: DialogState }) {
       return <ClearForm />;
     case "preferences":
       return <PreferencesForm />;
+    case "profile":
+      return <ProfileForm />;
     case "search":
       return <CommandPalette />;
     case "reminders":
@@ -2096,6 +2109,103 @@ function ClearForm() {
     </Form>
   );
 }
+function ProfileForm() {
+  const { state, store, notify } = useApp();
+  const current = state.workspace.profile;
+  const [username, setUsername] = useState(current?.username ?? "");
+  const [avatar, setAvatar] = useState(
+    isCoverPhoto(current?.avatar) ? current.avatar : undefined,
+  );
+  const [preparing, setPreparing] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const upload = useRef(0);
+  const draft = { name: current?.name ?? "", username: username.trim(), avatar };
+
+  useEffect(
+    () => () => { upload.current++; },
+    [],
+  );
+
+  async function pickPhoto(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    const request = ++upload.current;
+    setPhotoError("");
+    setPreparing(true);
+    try {
+      const photo = await prepareCoverPhoto(file, 320);
+      if (upload.current === request) setAvatar(photo);
+    } catch (error) {
+      if (upload.current === request) setPhotoError((error as Error).message);
+    } finally {
+      if (upload.current === request) setPreparing(false);
+    }
+  }
+
+  return (
+    <Form
+      label="Save profile"
+      pending={preparing ? "Preparing photo…" : undefined}
+      save={() => {
+        store.saveProfile(draft);
+        notify("Profile saved.");
+      }}
+    >
+      <div className="profile-editor-preview">
+        <ProfileAvatar profile={draft} />
+        <strong>{profileDisplayName(draft) || "Your profile"}</strong>
+      </div>
+      <div className="profile-photo-actions">
+        <input
+          ref={fileInput}
+          type="file"
+          aria-label="Profile picture"
+          accept={COVER_PHOTO_TYPES.join(",")}
+          hidden
+          onChange={(event) => void pickPhoto(event)}
+        />
+        <button
+          type="button"
+          className="secondary"
+          disabled={preparing}
+          onClick={() => fileInput.current?.click()}
+        >
+          <ImagePlus size={16} /> {avatar ? "Change photo" : "Upload photo"}
+        </button>
+        {avatar && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={preparing}
+            onClick={() => {
+              setAvatar(undefined);
+              setPhotoError("");
+            }}
+          >
+            Remove photo
+          </button>
+        )}
+      </div>
+      {photoError && (
+        <p className="profile-photo-error" role="alert">{photoError}</p>
+      )}
+      <Field label="Username" id="profile-username">
+        <input
+          id="profile-username"
+          type="text"
+          autoComplete="nickname"
+          maxLength={USERNAME_MAX_LENGTH}
+          value={username}
+          placeholder="e.g. Sunny"
+          onChange={(event) => setUsername(event.target.value)}
+        />
+      </Field>
+    </Form>
+  );
+}
+
 function PreferencesForm() {
   const { state, store } = useApp(),
     [name, setName] = useState(state.workspace.profile?.name || ""),
@@ -2103,23 +2213,24 @@ function PreferencesForm() {
     [mode, setMode] = useState(state.workspace.motion || "full");
   return (
     <Form
-      save={() =>
+      save={() => {
+        const workspace = store.getSnapshot().workspace;
         store.commit({
           workspace: {
-            ...state.workspace,
-            profile: { name: name.trim() },
+            ...workspace,
+            profile: { ...workspace.profile, name: name.trim() },
             density,
             motion: mode,
           },
-        })
-      }
+        });
+      }}
     >
       <div className="space-profile-form">
         <div className="space-profile-badge">
           <Wallet />
           <span>Moneywise personal</span>
         </div>
-        <Field label="Your name or workspace name" id="space-profile-name">
+        <Field label="Workspace name" id="space-profile-name">
           <input
             id="space-profile-name"
             value={name}

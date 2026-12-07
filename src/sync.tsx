@@ -39,6 +39,11 @@ type LedgerSync = SyncState & {
 const SyncContext = createContext<LedgerSync | null>(null);
 const initial: SyncState = { phase: "checking", connected: false };
 
+function hasSyncContents(state: LedgerState) {
+  // Saving an empty profile marks a deliberate edit on a profile-only ledger.
+  return hasLedgerContents(state) || Boolean(state.workspace.profile);
+}
+
 export function useLedgerSync() {
   const context = useContext(SyncContext);
   if (!context) throw Error("Moneywise sync provider missing.");
@@ -113,7 +118,7 @@ export function LedgerSyncProvider({ children }: { children: ReactNode }) {
         connected = revision !== null;
         cursor = readCursor(key) || cursor;
         const local = await localSnapshot(store.getSnapshot());
-        const localHasContents = hasLedgerContents(local.state);
+        const localHasContents = hasSyncContents(local.state);
         // A missing device cache must never replace a populated cloud ledger.
         const missingCache = cursor?.hasContents && !localHasContents;
         const stillCurrent = () => store.getSnapshot() === local.state;
@@ -178,7 +183,7 @@ export function LedgerSyncProvider({ children }: { children: ReactNode }) {
           }
           store.restore(incoming);
         }
-        remember(revision, digest, hasLedgerContents(incoming));
+        remember(revision, digest, hasSyncContents(incoming));
         conflictRevision = undefined;
         report("synced");
       } catch (problem) {
@@ -239,9 +244,17 @@ export function LedgerSyncProvider({ children }: { children: ReactNode }) {
   }, [client, userId, recovery, storagePrefix, store]);
 
   function copyGuest() {
-    if (status.phase !== "ready" || hasLedgerContents(store.getSnapshot()))
-      return;
-    store.restore(readState(localStorage));
+    const current = store.getSnapshot();
+    if (status.phase !== "ready" || hasLedgerContents(current)) return;
+    const guest = readState(localStorage);
+    const profile = current.workspace.profile;
+    if (profile?.username || profile?.avatar) {
+      guest.workspace.profile = {
+        ...profile,
+        name: guest.workspace.profile?.name ?? profile.name,
+      };
+    }
+    store.restore(guest);
   }
   return (
     <SyncContext.Provider
@@ -254,7 +267,7 @@ export function LedgerSyncProvider({ children }: { children: ReactNode }) {
         copyGuest,
       }}
     >
-      {signedIn && status.phase === "checking" && !hasLedgerContents(state) ? (
+      {signedIn && status.phase === "checking" && !hasSyncContents(state) ? (
         <LiquidWelcome />
       ) : (
         children

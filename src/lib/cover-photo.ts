@@ -3,7 +3,10 @@ import { isCoverPhoto } from "./appearance";
 export const COVER_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const maxUploadBytes = 16 * 1024 * 1024;
 
-export async function prepareCoverPhoto(file: File): Promise<string> {
+export async function prepareCoverPhoto(
+  file: File,
+  maxDimension = 768,
+): Promise<string> {
   if (!COVER_PHOTO_TYPES.includes(file.type))
     throw Error("Choose a JPEG, PNG, or WebP photo.");
   if (!file.size || file.size > maxUploadBytes)
@@ -16,7 +19,7 @@ export async function prepareCoverPhoto(file: File): Promise<string> {
     throw Error("This photo could not be opened. Try another image.");
   }
   try {
-    const scale = Math.min(1, 768 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));

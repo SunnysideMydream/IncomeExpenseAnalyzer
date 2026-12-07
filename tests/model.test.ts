@@ -59,6 +59,31 @@ const card: Card = {
   dueDay: 31,
 };
 describe("React data compatibility", () => {
+  it("keeps an editable profile in backups without changing ledger data or the workspace name", () => {
+    const storage = memory({
+      "mw-workspace": JSON.stringify({ mode: "fresh", profile: { name: "My studio" }, soundEffects: true }),
+    });
+    const store = createLedgerStore(storage, emptyWorkbook(), "fresh");
+    store.saveTransaction(expense());
+    const transactions = store.getSnapshot().transactions;
+    const avatar = "data:image/jpeg;base64,/9j/2Q==";
+
+    store.saveProfile({ username: "  Sunny Ledger  ", avatar });
+    const state = store.getSnapshot();
+    const profile = { name: "My studio", username: "Sunny Ledger", avatar };
+    expect(state.workspace.profile).toEqual(profile);
+    expect(state.workspace.soundEffects).toBe(true);
+    expect(state.transactions).toBe(transactions);
+    expect(parseBackup(backupSource(state)).workspace.profile).toEqual(profile);
+    expect(readState(storage).workspace.profile).toEqual(profile);
+
+    expect(() => store.saveProfile({ username: "sample@example.test", avatar })).toThrow(/username/i);
+    expect(() => store.saveProfile({ username: "Sunny", avatar: "https://example.test/avatar.jpg" })).toThrow(/profile photo/i);
+    expect(store.getSnapshot()).toBe(state);
+    store.saveProfile({ username: "Sunny Ledger" });
+    expect(readState(storage).workspace.profile).toEqual({ name: "My studio", username: "Sunny Ledger" });
+  });
+
   it("sets the bank account default, preserves old attribution, and restores archived accounts from backup", () => {
     const storage = memory();
     const store = createLedgerStore(storage, emptyWorkbook(), "fresh");

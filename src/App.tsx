@@ -1,75 +1,47 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { MotionConfig, motion, useScroll, useSpring } from "motion/react";
 import {
-  LayoutGroup,
-  MotionConfig,
-  motion,
-  useScroll,
-  useSpring,
-} from "motion/react";
-import {
-  ArrowUpRight,
   Bell,
   Home,
   Search,
   Settings,
   SlidersHorizontal,
-  Wallet,
+  UserRoundPen,
 } from "lucide-react";
 import { useApp } from "./context";
 import { useLedgerSync } from "./sync";
 import { Finance } from "./lib/finance";
-import { ROUTES, ROUTE_ICONS } from "./lib/routes";
+import { profileDisplayName } from "./lib/profile";
 import { useWorkspaceScroll } from "./lib/scroll";
 import { Dialogs } from "./components/Dialogs";
 import { Atmosphere } from "./components/Atmosphere";
+import { ProfileAvatar } from "./components/ProfileAvatar";
 import { ThemeSwitch } from "./components/ThemeSwitch";
 import { DropdownMenu } from "./components/ui/menus";
 import { warmPage, WorkspacePages } from "./components/WorkspacePages";
+import {
+  Brand,
+  MobileNavigation,
+  useDesktopNavigation,
+  WorkspaceNavigation,
+} from "./components/WorkspaceNavigation";
 const WelcomePage = lazy(() => import("./components/WelcomePage"));
-
-function Brand({ onClick }: { onClick: () => void }) {
-  return (
-    <a
-      className="space-brand"
-      href="#/overview"
-      aria-label="Moneywise home"
-      onClick={(event) => {
-        event.preventDefault();
-        onClick();
-      }}
-    >
-      <span className="space-brand-mark">
-        <Wallet size={21} />
-      </span>
-      <strong>
-        moneywise<span className="brand-dot">.</span>
-      </strong>
-    </a>
-  );
-}
 
 export default function App() {
   const { state, model, hasWorkbook, view, navigate, calm, open, dialog } =
     useApp();
   const sync = useLedgerSync();
   const [intro, setIntro] = useState(false);
-  useWorkspaceScroll(calm, Boolean(dialog) || intro, view);
-  const name = state.workspace.profile?.name || "My workspace";
-  const navigationScroller = useRef<HTMLDivElement>(null);
+  const [navigationOpen, setNavigationOpen] = useState(false);
+  const desktopNavigation = useDesktopNavigation();
+  const drawerOpen = !desktopNavigation && !dialog && !intro && navigationOpen;
+  useWorkspaceScroll(calm, Boolean(dialog) || intro || drawerOpen, view);
+  const profile = state.workspace.profile;
+  const name = profile?.name || "My workspace";
+  const profileName = profileDisplayName(profile) || "Your profile";
   useEffect(() => {
-    const scroller = navigationScroller.current;
-    const active =
-      scroller?.querySelector<HTMLButtonElement>(".nav-item.active");
-    if (scroller && active && scroller.scrollWidth > scroller.clientWidth) {
-      const outer = scroller.getBoundingClientRect(),
-        inner = active.getBoundingClientRect();
-      if (inner.right > outer.right || inner.left < outer.left)
-        scroller.scrollTo({
-          left: scroller.scrollLeft + inner.left - outer.left - 12,
-          behavior: calm ? "instant" : "smooth",
-        });
-    }
-  }, [view, calm]);
+    setNavigationOpen(false);
+  }, [desktopNavigation, dialog, intro, view]);
   useEffect(() => {
     // Warm the two most common drill-throughs after the shell is interactive.
     const warm = () => {
@@ -81,21 +53,17 @@ export default function App() {
       return () => cancelIdleCallback(id);
     }
   }, []);
-  const initials =
-    name === "My workspace"
-      ? "MW"
-      : name
-          .split(/\s+/)
-          .slice(0, 2)
-          .map((word) => word[0])
-          .join("")
-          .toUpperCase();
   const { scrollYProgress } = useScroll();
   const readingProgress = useSpring(scrollYProgress, {
     stiffness: 180,
     damping: 30,
   });
   const menu = [
+    {
+      label: "Edit profile",
+      icon: <UserRoundPen size={16} />,
+      action: () => open({ kind: "profile" }),
+    },
     {
       label: "Welcome to Moneywise",
       icon: <Home size={16} />,
@@ -136,9 +104,16 @@ export default function App() {
             style={{ scaleX: calm ? scrollYProgress : readingProgress }}
           />
           <div className="space-head-row">
-            <div className="workbench-mobile-brand">
-              <Brand onClick={() => navigate("overview")} />
-            </div>
+            {!desktopNavigation && (
+              <div className="workbench-mobile-brand">
+                <MobileNavigation
+                  open={drawerOpen}
+                  onOpenChange={setNavigationOpen}
+                  onWelcome={() => setIntro(true)}
+                />
+                <Brand onClick={() => navigate("overview")} />
+              </div>
+            )}
             <button
               className="space-search icon-button"
               onClick={() => open({ kind: "search" })}
@@ -165,12 +140,19 @@ export default function App() {
               <ThemeSwitch />
               <DropdownMenu
                 label="Workspace menu"
+                heading={
+                  <div className="profile-menu-heading">
+                    <ProfileAvatar profile={profile} />
+                    <strong>{profileName}</strong>
+                  </div>
+                }
                 trigger={
                   <button
                     className="space-profile-trigger avatar"
                     aria-label="Workspace menu"
+                    title={profileName}
                   >
-                    {initials}
+                    <ProfileAvatar profile={profile} />
                   </button>
                 }
                 items={menu}
@@ -178,74 +160,19 @@ export default function App() {
             </div>
           </div>
         </header>
-        <aside
-          className="space-nav-band workbench-nav"
-          aria-label="Workspace navigation"
-          data-lenis-prevent
-        >
-          <div className="workbench-brand">
-            <Brand onClick={() => navigate("overview")} />
-            <span>PERSONAL FINANCE</span>
-          </div>
-          <div className="space-nav-row" ref={navigationScroller}>
-            <LayoutGroup id="main-navigation">
-              <nav aria-label="Main navigation">
-                {["Workspace", "Manage"].map((group) => (
-                  <div className="workbench-nav-group" key={group}>
-                    <span className="workbench-nav-label">{group}</span>
-                    {ROUTES.filter((item) => item.group === group).map(
-                      ({ view: target, label }) => {
-                        const Icon = ROUTE_ICONS[target];
-                        return (
-                          <button
-                            key={target}
-                            className={`nav-item react-nav-item ${view === target ? "active" : ""}`}
-                            aria-current={view === target ? "page" : undefined}
-                            data-view={target}
-                            onPointerEnter={() => warmPage(target)}
-                            onFocus={() => warmPage(target)}
-                            onClick={() => navigate(target)}
-                          >
-                            {view === target && (
-                              <motion.span
-                                className="react-nav-selection"
-                                aria-hidden="true"
-                                layoutId={calm ? undefined : "nav-selection"}
-                                transition={
-                                  calm
-                                    ? { duration: 0 }
-                                    : {
-                                        type: "spring",
-                                        bounce: 0,
-                                        duration: 0.32,
-                                      }
-                                }
-                              />
-                            )}
-                            <Icon />
-                            <span>{label}</span>
-                          </button>
-                        );
-                      },
-                    )}
-                  </div>
-                ))}
-              </nav>
-            </LayoutGroup>
-            <div className="space-nav-meta">
-              <button
-                className="studio-welcome-link"
-                onClick={() => setIntro(true)}
-              >
-                Welcome <ArrowUpRight size={14} />
-              </button>
-              <span className="space-status">
-                <i />
-                {sync.phase === "synced" ? "Synced across devices" : "Saved on this browser"}
-              </span>
+        {desktopNavigation && (
+          <aside
+            className="workbench-nav desktop-nav-rail"
+            aria-label="Workspace navigation"
+            data-lenis-prevent
+          >
+            <div className="workbench-brand">
+              <Brand onClick={() => navigate("overview")} />
+              <span>PERSONAL FINANCE</span>
             </div>
-          </div>
-        </aside>
+            <WorkspaceNavigation onWelcome={() => setIntro(true)} />
+          </aside>
+        )}
         <div className="workbench-main">
           <main className="main">
             <WorkspacePages name={name} />

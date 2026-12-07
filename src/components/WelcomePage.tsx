@@ -98,7 +98,7 @@ export default function WelcomePage({ onClose }: { onClose: () => void }) {
             event.preventDefault();
             const target = returnFocus.current?.isConnected
               ? returnFocus.current
-              : document.querySelector<HTMLElement>(".nav-item.active");
+              : document.querySelector<HTMLElement>(".nav-item.active, .mobile-nav-toggle");
             target?.focus({ preventScroll: true });
           }}
         >

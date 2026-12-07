@@ -9,6 +9,7 @@ import type {
   Transaction,
   Workbook,
   Workspace,
+  WorkspaceProfile,
 } from "../types";
 import {
   calcPlan,
@@ -38,6 +39,7 @@ import {
   isPlanGlyph,
 } from "./appearance";
 import { isSiteIcon } from "./site-icon";
+import { isProfileUsername, USERNAME_MAX_LENGTH } from "./profile";
 import { isCycleDay } from "./statement";
 import {
   bankStatementDestination,
@@ -327,6 +329,18 @@ function validateWorkspaceAccounts(prefs: Pick<Workspace, "bankAccounts" | "defa
     throw Error("The default bank account must be active.");
   return ids;
 }
+function validateProfile(profile: Workspace["profile"]) {
+  if (profile === undefined) return;
+  if (!profile || typeof profile.name !== "string" || profile.name.length > 50)
+    throw Error("Invalid workspace name.");
+  if (profile.username !== undefined && !isProfileUsername(profile.username))
+    throw Error(
+      `Use up to ${USERNAME_MAX_LENGTH} characters for your username and leave out @.`,
+    );
+  if (profile.avatar !== undefined && !isCoverPhoto(profile.avatar))
+    throw Error("Invalid profile photo. Choose a JPEG, PNG, or WebP image.");
+}
+
 export function validateState(state: LedgerState) {
   validateSubscriptions(state.subscriptions);
   for (const key of ["transactions", "localCards", "localPlans"] as const)
@@ -470,13 +484,7 @@ export function validateState(state: LedgerState) {
   }
   const prefs = state.workspace;
   const accountIds = validateWorkspaceAccounts(prefs);
-  if (
-    prefs.profile !== undefined &&
-    (!prefs.profile ||
-      typeof prefs.profile.name !== "string" ||
-      prefs.profile.name.length > 50)
-  )
-    throw Error("Invalid workspace name.");
+  validateProfile(prefs.profile);
   if (
     prefs.density !== undefined &&
     !["comfortable", "compact"].includes(prefs.density)
@@ -694,6 +702,15 @@ export function createLedgerStore(
     emit();
   }
   const model = () => selectLedger(state, workbook);
+  function saveProfile(input: Pick<WorkspaceProfile, "username" | "avatar">) {
+    const profile: WorkspaceProfile = {
+      name: state.workspace.profile?.name || "",
+      username: input.username?.trim() || undefined,
+      avatar: input.avatar,
+    };
+    validateProfile(profile);
+    commit({ workspace: { ...state.workspace, profile } });
+  }
   function saveAccount(input: Omit<BankAccount, "id" | "archived">, editId?: string) {
     const { accounts, defaultAccount } = accountsFrom(state.workspace);
     const previous = accounts.find((account) => account.id === editId);
@@ -1159,6 +1176,7 @@ export function createLedgerStore(
     },
     commit,
     model,
+    saveProfile,
     saveTransaction,
     saveAccount,
     setDefaultAccount,

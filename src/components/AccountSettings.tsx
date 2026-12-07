@@ -1,12 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { KeyRound, LogIn, LogOut, UserRound } from "lucide-react";
 import { accountRedirectUrl, useAuth } from "../auth";
+import { useApp } from "../context";
+import { profileDisplayName } from "../lib/profile";
 import { CloudSyncSettings } from "./CloudSyncSettings";
 import { Segmented } from "./ui/segmented";
 
 type AccountMode = "sign-in" | "register" | "reset";
 
 export function AccountSettings() {
+  const { state } = useApp();
   const {
     client,
     configured,
@@ -123,7 +126,9 @@ export function AccountSettings() {
         </p>
       ) : session && !recovery ? (
         <>
-          <strong className="account-email">{session.user.email}</strong>
+          <strong className="account-identity">
+            {profileDisplayName(state.workspace.profile) || "Moneywise account"}
+          </strong>
           <CloudSyncSettings />
           <button
             type="button"

@@ -221,8 +221,15 @@ async function startFixturePreview() {
   await new Promise((resolve) => localServer.listen(0, "127.0.0.1", resolve));
   return `http://127.0.0.1:${localServer.address().port}/`;
 }
-async function nav(page, view) {
+async function clickNav(page, view) {
+  const trigger = page.getByRole("button", { name: "Open navigation", exact: true });
+  const mobile = await page.evaluate(() => !matchMedia("(min-width: 1100px)").matches);
+  if (mobile) await trigger.click();
   await page.locator(`.nav-item[data-view=${view}]`).click();
+  if (mobile) await page.locator(".mobile-nav-drawer").waitFor({ state: "detached" });
+}
+async function nav(page, view) {
+  await clickNav(page, view);
   await page.locator(`[data-page=${view}]`).waitFor();
   try {
     await page.waitForFunction(
@@ -1066,6 +1073,97 @@ async function screenshot(page, name) {
       },
     );
     await run(
+      "Profile menu previews an uploaded picture, preserves workspace preferences, and restores after reload",
+      async () => {
+        const { page: p, context: isolated } = await setup({
+          "mw-workspace": { mode: "fresh", profile: { name: "My finance studio" } },
+        }, { viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+        try {
+          const profileMenu = p.getByRole("button", { name: "Workspace menu", exact: true });
+          await profileMenu.click();
+          await p.locator(".profile-menu-heading").getByText("My finance studio").waitFor();
+          await p.getByRole("menuitem", { name: "Edit profile", exact: true }).click();
+          const username = p.getByLabel("Username", { exact: true });
+          await username.fill("sample@example.test");
+          await p.getByRole("button", { name: "Save profile", exact: true }).click();
+          await p.getByRole("alert").filter({ hasText: /leave out @/ }).waitFor();
+          await username.fill("Sunny Ledger");
+          const photo = await p.evaluate(() => {
+            const canvas = document.createElement("canvas");
+            canvas.width = 480;
+            canvas.height = 640;
+            const context = canvas.getContext("2d");
+            context.fillStyle = "#2C8C94";
+            context.fillRect(0, 0, 480, 640);
+            return canvas.toDataURL("image/png").split(",")[1];
+          });
+          await p.getByLabel("Profile picture", { exact: true }).setInputFiles({
+            name: "sample-profile.png", mimeType: "image/png", buffer: Buffer.from(photo, "base64"),
+          });
+          const preview = p.locator(".profile-editor-preview");
+          await preview.getByText("Sunny Ledger", { exact: true }).waitFor();
+          await preview.locator("img").waitFor();
+          assert.match(await preview.locator("img").getAttribute("src"), /^data:image\/jpeg;base64,/);
+          assert.deepEqual((await stored(p, "mw-workspace")).profile, { name: "My finance studio" });
+          await save(p);
+          await profileMenu.locator("img").waitFor();
+          await nav(p, "settings");
+          const profile = p.getByRole("region", { name: "Profile", exact: true });
+          await profile.getByText("Sunny Ledger", { exact: true }).waitFor();
+          await p.reload();
+          await profile.locator("img").waitFor();
+          await p.getByRole("button", { name: "Workspace preferences", exact: true }).first().click();
+          await p.locator("#space-profile-name").fill("Everyday finance");
+          await save(p);
+          assert.equal((await stored(p, "mw-workspace")).profile.username, "Sunny Ledger");
+          await profile.getByRole("button", { name: "Edit profile", exact: true }).click();
+          await p.getByRole("button", { name: "Remove photo", exact: true }).click();
+          await save(p);
+          assert.deepEqual((await stored(p, "mw-workspace")).profile, { name: "Everyday finance", username: "Sunny Ledger" });
+          assert.equal(await profileMenu.locator(".profile-avatar").innerText(), "SL");
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
+      "Phone drawer highlights the current page and closes with focus restored",
+      async () => {
+        const { page: p, context: isolated } = await setup({}, {
+          viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true,
+        });
+        try {
+          const trigger = p.getByRole("button", { name: "Open navigation", exact: true });
+          const drawer = p.locator(".mobile-nav-drawer");
+          assert.equal(await p.getByRole("navigation", { name: "Main navigation" }).count(), 0);
+          await trigger.press("Enter");
+          await drawer.waitFor();
+          assert.equal(await p.locator(".mobile-nav-toggle").getAttribute("aria-expanded"), "true");
+          assert.equal(await drawer.locator("[aria-current=page]").getAttribute("data-view"), "overview");
+          assert.equal(await drawer.locator(".nav-item").count(), views.length);
+          assert.equal(await drawer.locator("nav").evaluate((nav) =>
+            [...nav.querySelectorAll(".nav-item")].every((item) =>
+              item.getBoundingClientRect().width >= nav.clientWidth - 1,
+            ),
+          ), true);
+          assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+          await p.keyboard.press("Escape");
+          await drawer.waitFor({ state: "detached" });
+          await p.waitForFunction(() => document.activeElement?.classList.contains("mobile-nav-toggle"));
+          await nav(p, "calendar");
+          await trigger.click();
+          assert.equal(await drawer.locator("[aria-current=page]").getAttribute("data-view"), "calendar");
+          await p.mouse.click(314, 275);
+          await drawer.waitFor({ state: "detached" });
+          await p.setViewportSize({ width: 1440, height: 900 });
+          await p.locator(".mobile-nav-toggle").waitFor({ state: "detached" });
+          await p.locator(".desktop-nav-rail [aria-current=page][data-view=calendar]").waitFor();
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    await run(
       "All nine pages work at 390/768 px, themed settings, centered icons and sticky topbar",
       async () => {
         for (const width of [390, 768]) {
@@ -1382,7 +1480,7 @@ async function screenshot(page, name) {
           "overview",
           "cards",
         ])
-          await p.locator(`.nav-item[data-view=${view}]`).click();
+          await clickNav(p, view);
         await p.locator("[data-page=cards]").waitFor();
         assert.equal(await p.locator("[data-page]").count(), 1);
         assert.equal(
@@ -3006,9 +3104,7 @@ async function screenshot(page, name) {
                       resolve(data);
                     } else requestAnimationFrame(sample);
                   }
-                  document
-                    .querySelector(`.nav-item[data-view="${next}"]`)
-                    .click();
+                  window.location.hash = `#/${next}`;
                   requestAnimationFrame(sample);
                 }),
               { next, direction },
@@ -3030,10 +3126,7 @@ async function screenshot(page, name) {
           await p.evaluate(
             () =>
               new Promise((resolve, reject) => {
-                const to = (view) =>
-                  document
-                    .querySelector(`.nav-item[data-view="${view}"]`)
-                    .click();
+                const to = (view) => { window.location.hash = `#/${view}`; };
                 const start = Date.now();
                 to("calendar");
                 function reverse() {

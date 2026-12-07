@@ -232,17 +232,28 @@ async function main() {
       return page;
     }
 
+    async function navigate(page, view) {
+      const menu = page.getByRole("button", { name: "Open navigation", exact: true });
+      if (await menu.isVisible()) await menu.click();
+      await page.locator(`.nav-item[data-view=${view}]`).click();
+      await page.locator(`[data-page=${view}]`).waitFor();
+      await page.locator(".mobile-nav-drawer").waitFor({ state: "detached" });
+    }
     async function addExpense(page, amount, note) {
-      await page.locator(".nav-item[data-view=overview]").click();
+      await navigate(page, "overview");
       await page.getByRole("button", { name: "Add transaction", exact: true }).click();
       await page.locator("#amount").fill(amount);
       await page.locator("#note").fill(note);
       await page.locator(".save-modal").click();
       await page.locator(".modal-backdrop").waitFor({ state: "detached" });
-      await page.locator(".nav-item[data-view=settings]").click();
+      await navigate(page, "settings");
       await page.locator(".settings-sync").waitFor();
     }
     const openSync = (page) => page.locator(".settings-sync");
+    async function expectIdentity(page, name) {
+      await page.locator(".settings-account").getByText(name, { exact: true }).waitFor();
+      assert.equal(await page.getByText(email, { exact: true }).count(), 0);
+    }
     const waitSynced = (page) => openSync(page).getByText(/^Synced\./).waitFor();
     const waitForEntry = (page, note) =>
       page.waitForFunction(
@@ -260,11 +271,31 @@ async function main() {
       .click();
     await first.getByText(/Check your email/).waitFor();
     await first.goto(`${codes.get("fixture-signup-code").redirect}#/settings`);
-    await first.getByText(email, { exact: true }).waitFor();
+    await expectIdentity(first, "Moneywise account");
     assert.match(
       await first.locator(".space-breadcrumb").innerText(),
       /My workspace/,
     );
+    const username = "Sunny Ledger";
+    await first.getByRole("button", { name: "Edit profile", exact: true }).click();
+    await first.getByLabel("Username", { exact: true }).fill(username);
+    const photo = await first.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 32;
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#2C8C94";
+      context.fillRect(0, 0, 32, 32);
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    await first.getByLabel("Profile picture", { exact: true }).setInputFiles({
+      name: "profile.png", mimeType: "image/png", buffer: Buffer.from(photo, "base64"),
+    });
+    await first.locator(".profile-editor-preview img").waitFor();
+    await first.getByRole("button", { name: "Save profile", exact: true }).click();
+    await first.locator(".modal-backdrop").waitFor({ state: "detached" });
+    await expectIdentity(first, username);
+    const avatar = await first.locator(".settings-profile img").getAttribute("src");
+    assert.match(avatar, /^data:image\/jpeg;base64,/);
 
     await addExpense(first, "12.50", "Account fixture expense");
     assert.equal(
@@ -283,6 +314,7 @@ async function main() {
     await first.getByRole("button", { name: "Save data", exact: true }).click();
     const backup = await fs.readFile(await (await download).path(), "utf8");
     assert.match(backup, /Account fixture expense/);
+    assert.ok(backup.includes(username) && backup.includes(avatar));
     for (const privateValue of [
       password,
       "fixture-refresh-token",
@@ -291,7 +323,7 @@ async function main() {
     ])
       assert.equal(backup.includes(privateValue), false);
     await first.reload();
-    await first.getByText(email, { exact: true }).waitFor();
+    await expectIdentity(first, username);
 
     const second = await setup({
       isMobile: true,
@@ -313,7 +345,7 @@ async function main() {
     await second
       .getByRole("button", { name: "Sign in to Moneywise", exact: true })
       .click();
-    await second.getByText(email, { exact: true }).waitFor();
+    await expectIdentity(second, "Moneywise account");
     assert.equal(
       await second.evaluate(
         (key) => localStorage.getItem(key),
@@ -330,6 +362,8 @@ async function main() {
     await second.reload();
     await waitForEntry(second, "Account fixture expense");
     await waitSynced(second);
+    await expectIdentity(second, username);
+    assert.equal(await second.locator(".settings-profile img").getAttribute("src"), avatar);
     const savedRevision = cloud.revision;
     await second.evaluate((prefix) => {
       for (const key of Object.keys(localStorage))
@@ -379,7 +413,7 @@ async function main() {
       /Guest test ledger/,
     );
     await second.reload();
-    await second.getByText(email, { exact: true }).waitFor();
+    await expectIdentity(second, username);
 
     await first
       .getByRole("button", { name: "Forgot password?", exact: true })
@@ -398,7 +432,7 @@ async function main() {
     assert.equal(registeredPassword, newPassword);
     assert.deepEqual(failures, []);
     console.log(
-      "PASS: account flows, opt-in desktop and mobile sync, cache recovery, Home Screen URLs, and offline conflict protection.",
+      "PASS: account flows, private profile display, profile and ledger sync, cache recovery, Home Screen URLs, and offline conflict protection.",
     );
   } finally {
     if (browser) await browser.close();
