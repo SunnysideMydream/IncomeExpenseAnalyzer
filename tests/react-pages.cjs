@@ -1153,7 +1153,10 @@ async function screenshot(page, name) {
           await nav(p, "calendar");
           await trigger.click();
           assert.equal(await drawer.locator("[aria-current=page]").getAttribute("data-view"), "calendar");
-          await p.mouse.click(314, 275);
+          await drawer.evaluate((element) => Promise.all(
+            element.getAnimations().map((animation) => animation.finished),
+          ));
+          await p.locator(".mobile-nav-scrim").tap({ position: { x: 314, y: 275 } });
           await drawer.waitFor({ state: "detached" });
           await p.setViewportSize({ width: 1440, height: 900 });
           await p.locator(".mobile-nav-toggle").waitFor({ state: "detached" });
