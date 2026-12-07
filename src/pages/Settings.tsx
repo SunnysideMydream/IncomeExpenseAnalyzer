@@ -15,7 +15,7 @@ import { ProfileAvatar } from "../components/ProfileAvatar";
 import { NumberField } from "../components/ui/number-field";
 import { saveBackup } from "../lib/files";
 import { Finance } from "../lib/finance";
-import { parseBackup } from "../lib/model";
+import { parseBackup, parseInstallmentRecovery } from "../lib/model";
 import { profileDisplayName } from "../lib/profile";
 import { playSaveSound } from "../lib/sound";
 import { useLedgerSync } from "../sync";
@@ -42,9 +42,12 @@ export default function Settings() {
   } = useApp();
   const usesWorkbook = state.workspace.mode === "workbook";
   const fileInput = useRef<HTMLInputElement>(null);
+  const recoveryInput = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [recovering, setRecovering] = useState(false);
+  const busy = saving || loading || recovering;
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -55,11 +58,45 @@ export default function Settings() {
   async function save() {
     setSaving(true);
     try {
-      if (await saveBackup(state, model.cards)) notify("Backup saved.");
+      if (await saveBackup(state, model)) notify("Backup saved.");
     } catch (error) {
       notify((error as Error).message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function recoverPlans(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setRecovering(true);
+    try {
+      if (file.size > 10 * 1024 * 1024)
+        throw Error("Recovery file is too large (maximum 10 MB).");
+      const plans = parseInstallmentRecovery(await file.text());
+      if (!mounted.current) return;
+      const count = store.missingWorkbookPlans(plans).length;
+      if (!count) {
+        notify("This file has no missing workbook plans to recover.");
+        return;
+      }
+      const label = count === 1 ? "installment plan" : "installment plans";
+      if (
+        !window.confirm(
+          `Add ${count} missing ${label} from “${file.name}” to the open ledger? Your current entries are kept.`,
+        )
+      ) return;
+      const added = store.recoverWorkbookPlans(plans);
+      notify(
+        added
+          ? `Recovered ${added} installment ${added === 1 ? "plan" : "plans"}.`
+          : "The plans are already up to date.",
+      );
+    } catch (error) {
+      notify(`Could not recover plans: ${(error as Error).message}`);
+    } finally {
+      setRecovering(false);
     }
   }
 
@@ -169,7 +206,7 @@ export default function Settings() {
             type="button"
             className="primary"
             id="save-backup-button"
-            disabled={saving || loading}
+            disabled={busy}
             onClick={() => void save()}
           >
             <ArrowDownToLine size={16} /> {saving ? "Saving…" : "Save data"}
@@ -178,12 +215,28 @@ export default function Settings() {
             type="button"
             className="secondary"
             id="load-backup-button"
-            disabled={saving || loading}
+            disabled={busy}
             onClick={() => fileInput.current?.click()}
           >
             <Upload size={16} /> {loading ? "Loading…" : "Load data"}
           </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={() => recoveryInput.current?.click()}
+          >
+            {recovering ? "Reading plans…" : "Recover plans"}
+          </button>
         </div>
+        <input
+          ref={recoveryInput}
+          id="plan-recovery-file"
+          type="file"
+          accept=".json,.js,application/json,application/javascript,text/javascript"
+          hidden
+          onChange={(event) => void recoverPlans(event)}
+        />
         <input
           ref={fileInput}
           id="backup-file"

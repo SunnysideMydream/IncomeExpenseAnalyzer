@@ -1,5 +1,5 @@
-import { backupSource } from "./model";
-import type { Card, LedgerState } from "../types";
+import { backupSource, type BackupRecords } from "./model";
+import type { LedgerState } from "../types";
 export function downloadFile(
   content: string | Blob,
   name: string,
@@ -16,9 +16,9 @@ export function downloadFile(
 }
 export async function saveBackup(
   state: LedgerState,
-  visibleCards: readonly Card[],
+  visible: BackupRecords,
 ) {
-  const content = backupSource(state, visibleCards);
+  const content = backupSource(state, visible);
   const browser = window as unknown as {
     showSaveFilePicker?: (options: unknown) => Promise<{
       createWritable: () => Promise<{

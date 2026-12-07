@@ -153,12 +153,14 @@ export function resolveCategory(name: string, aliases: Record<string, string>) {
   return current;
 }
 
+const workbookRecordId = /^base-(?:0|[1-9]\d*)$/;
+
 function isSavedWorkbookCard(
   entry: [string, Partial<Card>],
 ): entry is [string, Card] {
   const [id, card] = entry;
   return (
-    /^base-(?:0|[1-9]\d*)$/.test(id) &&
+    workbookRecordId.test(id) &&
     card?.id === id &&
     typeof card.name === "string" &&
     Boolean(card.name.trim()) &&
@@ -167,6 +169,28 @@ function isSavedWorkbookCard(
     typeof card.color === "string" &&
     Boolean(normalizeColor(card.color)) &&
     typeof card.status === "string"
+  );
+}
+
+type SavedPlan = Partial<Plan> &
+  Pick<Plan, "id" | "name" | "amount" | "months" | "status">;
+
+function isSavedWorkbookPlan(
+  entry: [string, Partial<Plan>],
+): entry is [string, SavedPlan] {
+  const [id, plan] = entry;
+  return (
+    workbookRecordId.test(id) &&
+    plan?.id === id &&
+    typeof plan.name === "string" &&
+    Boolean(plan.name.trim()) &&
+    typeof plan.amount === "number" &&
+    Number.isFinite(plan.amount) &&
+    plan.amount >= 0 &&
+    typeof plan.months === "number" &&
+    Number.isInteger(plan.months) &&
+    plan.months > 0 &&
+    typeof plan.status === "string"
   );
 }
 
@@ -265,12 +289,24 @@ export function selectLedger(state: LedgerState, workbook: Workbook) {
       color2: normalizeColor(card.color2 || "") || "#17211F",
     }));
   const removedPlans = new Set(state.workspace.removedPlans || []);
+  const localPlanIds = new Set(state.localPlans.map(({ id }) => id));
+  const workbookPlans = data.installments.map((plan, index) => ({
+    ...plan,
+    id: `base-${index}`,
+    ...state.planOverrides[`base-${index}`],
+  }));
+  const planIds = new Set([...workbookPlans.map(({ id }) => id), ...localPlanIds]);
+  const savedWorkbookPlans =
+    state.workspace.mode === "workbook"
+      ? Object.entries(state.planOverrides ?? {})
+        .filter(isSavedWorkbookPlan)
+        .filter(([id]) => !planIds.has(id))
+        .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+        .map(([, plan]) => plan)
+      : [];
   const plans: Plan[] = [
-    ...data.installments.map((plan, index) => ({
-      ...plan,
-      id: `base-${index}`,
-      ...state.planOverrides[`base-${index}`],
-    })),
+    ...workbookPlans.filter(({ id }) => !localPlanIds.has(id)),
+    ...savedWorkbookPlans,
     ...state.localPlans,
   ]
     .filter((plan) => !removedPlans.has(plan.id))
@@ -641,22 +677,29 @@ export function parseLedgerSnapshot(text: string): LedgerState {
   return readBackupPayload(JSON.parse(text));
 }
 
-export function backupSource(
-  state: LedgerState,
-  visibleCards: readonly Card[] = [],
-) {
-  const workbookCards = state.workspace.mode === "workbook"
-    ? visibleCards.filter(({ id }) => id.startsWith("base-"))
-    : [];
-  const portable = workbookCards.length
-    ? {
-        ...state,
-        cardOverrides: {
-          ...state.cardOverrides,
-          ...Object.fromEntries(workbookCards.map((card) => [card.id, card])),
-        },
-      }
-    : state;
+export type BackupRecords = Pick<ReturnType<typeof selectLedger>, "cards" | "plans">;
+
+export function backupSource(state: LedgerState, visible?: BackupRecords) {
+  const workbookCards =
+    state.workspace.mode === "workbook"
+      ? visible?.cards.filter(({ id }) => workbookRecordId.test(id)) ?? []
+      : [];
+  const localPlanIds = new Set(state.localPlans.map(({ id }) => id));
+  const workbookPlans =
+    state.workspace.mode === "workbook"
+      ? visible?.plans.filter(({ id }) => workbookRecordId.test(id) && !localPlanIds.has(id)) ?? []
+      : [];
+  const portable = {
+    ...state,
+    cardOverrides: {
+      ...state.cardOverrides,
+      ...Object.fromEntries(workbookCards.map((card) => [card.id, card])),
+    },
+    planOverrides: {
+      ...state.planOverrides,
+      ...Object.fromEntries(workbookPlans.map((plan) => [plan.id, plan])),
+    },
+  };
   const payload = backupPayload(portable, new Date().toISOString());
   return `/* Moneywise backup v2. Import through Moneywise; do not execute. */\nwindow.MONEYWISE_BACKUP_JSON = ${JSON.stringify(JSON.stringify(payload))};\n`;
 }
@@ -681,6 +724,25 @@ export function parseBackup(text: string): LedgerState {
   )
     throw Error("This is not a supported Moneywise backup.");
   return readBackupPayload(payload);
+}
+
+export function parseInstallmentRecovery(text: string): Plan[] {
+  if (new TextEncoder().encode(text).length > maxBackupBytes)
+    throw Error("Recovery file is too large (maximum 10 MB).");
+  if (!text.trimStart().startsWith("{")) {
+    return selectLedger(parseBackup(text), emptyWorkbook()).plans
+      .filter(({ id }) => workbookRecordId.test(id));
+  }
+  const file: unknown = JSON.parse(text);
+  assertRecord(file, "Invalid installment recovery file.");
+  if (
+    file.format !== "moneywise-installment-recovery" ||
+    file.version !== 1 ||
+    !Array.isArray(file.plans)
+  )
+    throw Error("Choose a Moneywise installment recovery file or savedata.js backup.");
+  return validateState({ ...structuredClone(DEFAULTS), localPlans: file.plans }).localPlans
+    .filter(({ id }) => workbookRecordId.test(id));
 }
 
 function readBackupPayload(payload: unknown): LedgerState {
@@ -749,6 +811,28 @@ export function createLedgerStore(
     emit();
   }
   const model = () => selectLedger(state, workbook);
+  function missingWorkbookPlans(
+    plans: readonly Plan[],
+    current = readState(storage, mode),
+  ) {
+    const present = new Set(selectLedger(current, workbook).plans.map(({ id }) => id));
+    const removed = new Set(current.workspace.removedPlans || []);
+    return plans.filter(({ id }) => workbookRecordId.test(id) && !present.has(id) && !removed.has(id));
+  }
+  function recoverWorkbookPlans(plans: readonly Plan[]) {
+    const current = readState(storage, mode);
+    const missing = missingWorkbookPlans(plans, current);
+    if (!missing.length) return 0;
+    const recovered = missing.map((plan) => ({
+      ...plan,
+      ...current.planOverrides?.[plan.id],
+      id: plan.id,
+    }));
+    const localPlans = [...current.localPlans, ...recovered];
+    validateState({ ...DEFAULTS, localPlans: recovered });
+    commit({ localPlans });
+    return recovered.length;
+  }
   function saveProfile(input: Pick<WorkspaceProfile, "username" | "avatar">) {
     const profile: WorkspaceProfile = {
       name: state.workspace.profile?.name || "",
@@ -1128,7 +1212,10 @@ export function createLedgerStore(
       paidMonths: input.status === "Completed" ? input.months : paid,
       status: paid === input.months ? "Completed" : input.status,
     };
-    if (value.id.startsWith("base-"))
+    if (
+      value.id.startsWith("base-") &&
+      !state.localPlans.some(({ id }) => id === value.id)
+    )
       commit({ planOverrides: { ...state.planOverrides, [value.id]: value } });
     else
       commit({
@@ -1237,6 +1324,8 @@ export function createLedgerStore(
     saveCard,
     deleteCard,
     savePlan,
+    missingWorkbookPlans,
+    recoverWorkbookPlans,
     deletePlan,
     saveCategory,
     deleteCategory,

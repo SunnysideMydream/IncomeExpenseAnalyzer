@@ -6,6 +6,7 @@ import {
   DEFAULTS,
   emptyWorkbook,
   parseBackup,
+  parseInstallmentRecovery,
   readState,
   selectLedger,
 } from "../src/lib/model";
@@ -205,13 +206,63 @@ describe("React data compatibility", () => {
   it("makes explicitly saved backups portable for visible workbook cards without exporting source transactions", () => {
     const store = createLedgerStore(memory(), workbook);
     const visible = store.model().cards;
-    const restored = parseBackup(backupSource(store.getSnapshot(), visible));
+    const restored = parseBackup(backupSource(store.getSnapshot(), store.model()));
     const hosted = selectLedger(restored, emptyWorkbook());
     expect(hosted.cards.map(({ id }) => id)).toEqual(visible.map(({ id }) => id));
     expect(hosted.cards).toEqual(visible);
     expect(hosted.transactions).toEqual([]);
     expect(selectLedger(restored, workbook).cards).toEqual(visible);
     expect(store.getSnapshot().cardOverrides).toEqual({});
+  });
+
+  it("recovers edited workbook plans from existing backups and makes new backups portable", () => {
+    const local = createLedgerStore(memory(), workbook);
+    const plan = local.model().plans[0];
+    local.savePlan({ ...plan, name: "Edited workbook plan", startMonth: "2026-09", paidMonths: 1 }, true);
+    local.commit({ planOverrides: { ...local.getSnapshot().planOverrides, "base-99": { name: "Incomplete" } } });
+    const legacy = backupSource(local.getSnapshot());
+    const recovered = selectLedger(parseBackup(legacy), emptyWorkbook());
+    expect(recovered.plans).toHaveLength(1);
+    expect(recovered.plans[0]).toMatchObject({ id: plan.id, name: "Edited workbook plan", paidMonths: 1 });
+    expect(parseInstallmentRecovery(legacy)).toEqual(recovered.plans);
+
+    const unedited = createLedgerStore(memory(), workbook);
+    const portable = parseBackup(backupSource(unedited.getSnapshot(), unedited.model()));
+    expect(selectLedger(portable, emptyWorkbook()).plans).toEqual(unedited.model().plans);
+    expect(selectLedger(portable, emptyWorkbook()).transactions).toEqual([]);
+    expect(unedited.getSnapshot().planOverrides).toEqual({});
+  });
+
+  it("adds missing plans while preserving newer plans, partial edits, removed plans and other storage", () => {
+    const original = selectLedger(structuredClone(DEFAULTS), workbook).plans[0];
+    const plan = { ...original, startMonth: "2026-09" };
+    const newer = { ...plan, id: "base-0", name: "Current plan", paidMonths: 2 };
+    const storage = memory({
+      "mw-tx": JSON.stringify([expense()]),
+      "mw-cards": JSON.stringify([card]),
+      "mw-plans": JSON.stringify([newer]),
+      "mw-plan-overrides": JSON.stringify({ "base-1": { name: "Latest saved edit" } }),
+      "mw-workspace": JSON.stringify({ mode: "fresh", removedPlans: ["base-2"] }),
+    });
+    const store = createLedgerStore(storage, emptyWorkbook(), "fresh");
+    const source = JSON.stringify({
+      format: "moneywise-installment-recovery",
+      version: 1,
+      plans: [plan, { ...plan, id: "base-1" }, { ...plan, id: "base-2" }],
+    });
+    expect(() => parseBackup(source)).toThrow(/backup format/);
+    const candidates = parseInstallmentRecovery(source);
+    expect(store.missingWorkbookPlans(candidates).map(({ id }) => id)).toEqual(["base-1"]);
+    const saved = new Map(storage.values);
+    expect(store.recoverWorkbookPlans(candidates)).toBe(1);
+    expect(store.getSnapshot().localPlans[0]).toEqual(newer);
+    const added = store.model().plans.find(({ id }) => id === "base-1")!;
+    expect(added.name).toBe("Latest saved edit");
+    expect(store.recoverWorkbookPlans(candidates)).toBe(0);
+    for (const [key, value] of saved) if (key !== "mw-plans") expect(storage.getItem(key)).toBe(value);
+    store.savePlan({ ...added, name: "Recovered plan edited" }, true);
+    store.reload();
+    expect(store.model().plans.find(({ id }) => id === added.id)?.name).toBe("Recovered plan edited");
   });
 
   it("removes a local card and category while keeping historical labels and values", () => {

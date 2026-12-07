@@ -1326,6 +1326,16 @@ async function screenshot(page, name) {
       color: "#41756C",
       status: "Active",
     };
+    v1["mw-plan-overrides"]["base-0"] = {
+      id: "base-0",
+      name: "Saved workbook plan",
+      amount: 9000,
+      months: 3,
+      monthly: 3000,
+      total: 9000,
+      rate: 0,
+      status: "Ongoing",
+    };
     const guest = await setup({});
     await run(
       "Public build opens an empty guest ledger and excludes the private workbook",
@@ -1456,6 +1466,47 @@ async function screenshot(page, name) {
         await nav(p, "cards");
         await p.getByRole("button", { name: "Edit Saved workbook card", exact: true }).waitFor();
         assert.equal(await p.locator("[data-space-card]").count(), 2);
+        await nav(p, "installments");
+        await p.getByRole("heading", { name: "Saved workbook plan", exact: true }).waitFor();
+        assert.equal(await p.locator(".plan-card").count(), 2);
+      },
+    );
+    await run(
+      "Recover plans adds missing older installments without replacing recent entries",
+      async () => {
+        const data = fixture();
+        data["mw-workspace"].removedPlans = ["base-2"];
+        data["mw-plans"].push({ ...data["mw-plans"][0], id: "base-0", name: "Current edited plan" });
+        const { page: p, context: isolated } = await setup(data, { reducedMotion: "reduce" });
+        const plan = { ...data["mw-plans"][0], id: "base-0", name: "Earlier plan edit" };
+        const file = {
+          name: "installment-recovery.json",
+          mimeType: "application/json",
+          buffer: Buffer.from(JSON.stringify({
+            format: "moneywise-installment-recovery",
+            version: 1,
+            plans: [plan, { ...plan, id: "base-1", name: "Recovered device" }, { ...plan, id: "base-2", name: "Removed plan" }],
+          })),
+        };
+        try {
+          await nav(p, "settings");
+          await p.getByRole("button", { name: "Recover plans", exact: true }).waitFor();
+          const before = await raw(p);
+          const picker = p.locator("#plan-recovery-file");
+          await picker.setInputFiles(file);
+          await p.locator("#ledger-notice").getByText("Recovered 1 installment plan.", { exact: true }).waitFor();
+          const added = await stored(p, "mw-plans");
+          assert.deepEqual(added.slice(0, -1), data["mw-plans"]);
+          assert.equal(added.at(-1).name, "Recovered device");
+          assert.deepEqual({ ...(await raw(p)), "mw-plans": before["mw-plans"] }, before);
+          await picker.setInputFiles(file);
+          await p.locator("#ledger-notice").getByText("This file has no missing workbook plans to recover.", { exact: true }).waitFor();
+          assert.deepEqual(await stored(p, "mw-plans"), added);
+          await nav(p, "installments");
+          await p.getByRole("heading", { name: "Recovered device", exact: true }).waitFor();
+        } finally {
+          await isolated.close();
+        }
       },
     );
     await run(

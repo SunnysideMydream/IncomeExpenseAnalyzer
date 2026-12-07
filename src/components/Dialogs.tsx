@@ -2088,7 +2088,7 @@ function ClearForm() {
           className="secondary"
           type="button"
           onClick={() =>
-            void saveBackup(state, model.cards).catch((error) =>
+            void saveBackup(state, model).catch((error) =>
               setBackupError(error.message),
             )
           }
