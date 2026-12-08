@@ -70,7 +70,7 @@ export default function Calendar() {
     const events = calendarItems(
       month,
       filter,
-      rows,
+      model.transactions,
       model.activityCards,
       renewals,
     );
@@ -116,11 +116,24 @@ export default function Calendar() {
   const inspectDay = (
     day: string,
     trigger: HTMLElement,
-    section: CalendarDetailSection = filter === "all" ? "activity" : filter,
+    section?: CalendarDetailSection,
   ) => {
     detailTrigger.current = trigger;
     selectDay(day);
-    setDetailSection(section);
+    const items = days.get(day) ?? [];
+    const hasBilling = items.some(
+      (item) => item.kind === "card-due" && (item.billing?.amount ?? 0) > 0,
+    );
+    const hasActivity = items.some(
+      (item) => item.kind === "income" || item.kind === "expense",
+    );
+    const defaultSection = filter === "all" ? "activity" : filter;
+    setDetailSection(
+      section ??
+        (filter === "all" && hasBilling && !hasActivity
+          ? "cards"
+          : defaultSection),
+    );
   };
   const closeDetails = () => {
     setDetailSection(null);
@@ -390,6 +403,10 @@ export default function Calendar() {
                           {items.length > 0 && (
                             <div className="planner-cell-events">
                               {items.slice(0, 2).map((item) => {
+                                const billingAmount =
+                                  item.kind === "card-due" && item.billing?.amount
+                                    ? baht2(item.billing.amount)
+                                    : undefined;
                                 const content = (
                                   <>
                                     <RecordIcon
@@ -405,23 +422,44 @@ export default function Calendar() {
                                         ? `+${baht2(item.amount)}`
                                         : item.title}
                                     </span>
+                                    {billingAmount && (
+                                      <b className="planner-chip-amount">
+                                        {billingAmount}
+                                      </b>
+                                    )}
                                   </>
                                 );
                                 const className = `planner-chip event-${item.kind}`;
-                                return item.kind === "renewal" ? (
-                                  <button
-                                    key={item.id}
-                                    type="button"
-                                    className={className}
-                                    tabIndex={selected ? 0 : -1}
-                                    aria-haspopup="dialog"
-                                    aria-label={`Edit ${item.title} subscription`}
-                                    title={item.title}
-                                    onClick={() => editRenewal(item)}
-                                  >
-                                    {content}
-                                  </button>
-                                ) : (
+                                if (
+                                  item.kind === "renewal" ||
+                                  item.kind === "card-due"
+                                ) {
+                                  const renewal = item.kind === "renewal";
+                                  const label = renewal
+                                    ? `Edit ${item.title} subscription`
+                                    : billingAmount
+                                      ? `${item.title}, ${billingAmount} in billing-period charges`
+                                      : item.title;
+                                  return (
+                                    <button
+                                      key={item.id}
+                                      type="button"
+                                      className={className}
+                                      tabIndex={selected ? 0 : -1}
+                                      aria-haspopup={renewal ? "dialog" : undefined}
+                                      aria-label={label}
+                                      title={renewal ? item.title : label}
+                                      onClick={(event) =>
+                                        item.kind === "renewal"
+                                          ? editRenewal(item)
+                                          : inspectDay(day, event.currentTarget, "cards")
+                                      }
+                                    >
+                                      {content}
+                                    </button>
+                                  );
+                                }
+                                return (
                                   <span
                                     key={item.id}
                                     className={className}

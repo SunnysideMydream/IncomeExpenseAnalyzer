@@ -10,6 +10,7 @@ export type StatementCell = string | number | boolean | Date | null;
 export type DateOrder = "day-first" | "month-first";
 export type Column =
   | "date"
+  | "posted"
   | "note"
   | "income"
   | "expense"
@@ -33,6 +34,7 @@ export type StatementFile = {
 export type StatementRow = {
   line: number;
   date: string;
+  postedDate?: string;
   time: string;
   note: string;
   income: number;
@@ -77,15 +79,13 @@ const labels: Record<Column, string[]> = {
     "Date/Time",
     "Transaction Date",
     "Transaction Date/Time",
-    "Posting Date",
-    "Value Date",
     "วันที่",
     "วันที่/เวลา",
     "วันเวลา",
     "วันที่ทำรายการ",
     "วัน เดือน ปี",
-    "วันที่ลงบัญชี",
   ],
+  posted: ["Posting Date", "Posted Date", "Value Date", "วันที่ลงบัญชี"],
   note: [
     "Description",
     "Details",
@@ -205,13 +205,11 @@ export function statementHeader(rows: StatementCell[][]) {
     for (const [i, cell] of row.entries()) {
       const role = statementColumn(cellText(cell));
       if (role === undefined) continue;
-      if (
-        role === "date" &&
-        columns.date !== undefined &&
-        /posting|value|ลงบัญชี/i.test(cellText(cell))
-      )
-        continue;
       columns[role] ??= i;
+    }
+    if (columns.date === undefined && columns.posted !== undefined) {
+      columns.date = columns.posted;
+      delete columns.posted;
     }
     if (columns.date === undefined) return;
     const split = columns.income !== undefined || columns.expense !== undefined;
@@ -380,9 +378,11 @@ export function parseStatementRows(
       openingBalance ??= balance;
       continue;
     }
+    const dateRole = statementColumn(cellText(slot(cells, "date")));
     if (
       closing.test(note || start) ||
-      statementColumn(cellText(slot(cells, "date"))) === "date"
+      dateRole === "date" ||
+      dateRole === "posted"
     )
       continue;
     const day = statementDate(slot(cells, "date"), order);
@@ -470,8 +470,11 @@ export function parseStatementRows(
             ? "card credit or refund"
             : undefined
         : undefined;
+    const posted =
+      kind === "card" ? statementDate(slot(cells, "posted"), order) : null;
     rows.push({
       ...day,
+      ...(posted && posted.date >= day.date ? { postedDate: posted.date } : {}),
       line,
       note,
       income,
@@ -612,7 +615,16 @@ export async function fingerprintStatement(
         : [await legacy(), undefined];
       return {
         ...row,
-        statement: { bank, accountLast4, key, kind: target?.kind, legacyKey },
+        statement: {
+          bank,
+          accountLast4,
+          key,
+          kind: target?.kind,
+          legacyKey,
+          ...(target?.kind === "card" && row.postedDate
+            ? { postedDate: row.postedDate }
+            : {}),
+        },
       };
     }),
   );

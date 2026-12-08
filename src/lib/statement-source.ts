@@ -1,4 +1,5 @@
 import type { BankAccount, Card, Transaction } from "../types";
+import { Finance } from "./finance";
 
 export const STATEMENT_BANKS = [
   "KBank",
@@ -34,6 +35,7 @@ export interface StatementOrigin {
   kind?: StatementKind;
   key: string;
   legacyKey?: string;
+  postedDate?: string;
 }
 
 const issuers: [string, RegExp][] = [
@@ -133,7 +135,7 @@ const isKey = (value: unknown) =>
 
 export function isStatementOrigin(value: unknown): value is StatementOrigin {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const { bank, accountLast4, kind, key, legacyKey } =
+  const { bank, accountLast4, kind, key, legacyKey, postedDate } =
     value as Partial<StatementOrigin>;
   return (
     isBankName(bank) &&
@@ -141,6 +143,8 @@ export function isStatementOrigin(value: unknown): value is StatementOrigin {
       (typeof accountLast4 === "string" && /^\d{4}$/.test(accountLast4))) &&
     (kind === undefined || kind === "bank" || kind === "card") &&
     isKey(key) &&
-    (legacyKey === undefined || isKey(legacyKey))
+    (legacyKey === undefined || isKey(legacyKey)) &&
+    (postedDate === undefined ||
+      (kind === "card" && Finance.validDate(postedDate)))
   );
 }

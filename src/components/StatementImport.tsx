@@ -294,6 +294,7 @@ export default function StatementImport({
       return setError("Choose a date column and at least one amount column.");
     const used = [
       columns.date,
+      kind === "card" ? columns.posted : undefined,
       columns.note,
       columns.balance,
       columns.reference,
@@ -770,6 +771,8 @@ export default function StatementImport({
                 />
               </ImportField>
               {columnField("date", "Date")}
+              {kind === "card" &&
+                columnField("posted", "Posting date (optional)")}
               {columnField("note", "Description")}
               {mode === "split" ? (
                 <>
@@ -1053,6 +1056,9 @@ export default function StatementImport({
                         <small>
                           {dateText(row.date)} {row.date.slice(0, 4)}
                           {row.time ? " · " + row.time.slice(0, 5) : ""}
+                          {row.postedDate && row.postedDate !== row.date
+                            ? " · Posted " + dateText(row.postedDate)
+                            : ""}
                           {row.balance === undefined
                             ? ""
                             : " · Balance " + signedMoney(row.balance)}

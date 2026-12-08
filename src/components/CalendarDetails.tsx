@@ -12,6 +12,7 @@ import { useApp } from "../context";
 import { calendarItems } from "../lib/calendar";
 import { baht2, dueDateForMonth, Finance, signedMoney } from "../lib/finance";
 import { addDays, dateText, plansInMonth } from "../lib/recurring";
+import { cardBillingSummary } from "../lib/statement";
 import type { CalendarDetailSection } from "../types";
 import { CalendarEvent } from "./CalendarEvent";
 import { PlanIcon } from "./RecordIcon";
@@ -50,6 +51,9 @@ export function CalendarDetails({
         {
           card,
           dueToday,
+          billing: dueToday
+            ? cardBillingSummary(card, date, model.transactions)
+            : null,
           purchases,
           dayTotal: Finance.totals(purchases).expense,
           monthTotal: Finance.totals(
@@ -189,7 +193,14 @@ export function CalendarDetails({
             </div>
             {cards.length ? (
               cards.map(
-                ({ card, dueToday, purchases, dayTotal, monthTotal }) => (
+                ({
+                  card,
+                  dueToday,
+                  billing,
+                  purchases,
+                  dayTotal,
+                  monthTotal,
+                }) => (
                   <article className="drawer-card" key={card.id}>
                     <header>
                       <span
@@ -212,6 +223,22 @@ export function CalendarDetails({
                         Payment reminder · {dateText(date)}
                       </p>
                     )}
+                    {billing ? (
+                      <div className="drawer-billing">
+                        <dl>
+                          <dt>Billing-period charges</dt>
+                          <dd>{baht2(billing.amount)}</dd>
+                        </dl>
+                        <p>
+                          {dateText(billing.start)} – {dateText(billing.end)}
+                        </p>
+                        <p>Check your statement for the balance due.</p>
+                      </div>
+                    ) : dueToday && card.statementDay == null ? (
+                      <p className="drawer-card-count">
+                        Set a closing day to see billing-period charges.
+                      </p>
+                    ) : null}
                     <dl className="drawer-card-totals">
                       <div>
                         <dt>Recorded this day</dt>

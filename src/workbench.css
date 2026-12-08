@@ -1529,6 +1529,11 @@ button.planner-chip:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.planner-chip-amount {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
 .planner-chip i,
 .planner-legend i {
   flex: 0 0 0.34rem;
@@ -1872,6 +1877,37 @@ button.planner-chip:focus-visible {
   background: var(--primary-light);
   font-size: 0.69rem;
   font-weight: 650;
+}
+.drawer-billing {
+  margin: 0.65rem 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--primary-light);
+}
+.drawer-billing dl {
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+}
+.drawer-billing dt {
+  font-size: 0.76rem;
+  font-weight: 650;
+}
+.drawer-billing dd {
+  margin: 0;
+  font-size: 1.16rem;
+  font-weight: 690;
+  font-variant-numeric: tabular-nums;
+}
+.drawer-billing p {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.4;
 }
 .calendar-drawer-actions {
   display: grid;
@@ -2431,7 +2467,8 @@ button.planner-chip:focus-visible {
     min-height: 1.11rem;
     background: var(--event-background);
   }
-  .planner-chip > span {
+  .planner-chip > span,
+  .planner-chip-amount {
     display: none;
   }
   .planner-chip i {

@@ -1766,6 +1766,62 @@ async function screenshot(page, name) {
       },
     );
     await run(
+      "Calendar card reminders surface prior-month billing without duplicating spending",
+      async () => {
+        const state = fixture();
+        const card = state["mw-cards"][0];
+        card.statementDay = 26;
+        card.dueDay = 15;
+        for (const [date, expense] of [
+          ["2026-11-11", 240.1],
+          ["2026-11-26", 180.25],
+          ["2026-11-27", 600],
+        ]) {
+          state["mw-tx"].push({
+            id: `tx-billing-${date}`,
+            date,
+            expense,
+            income: 0,
+            card: card.id,
+            categories: {},
+          });
+        }
+        const isolated = await setup(state, { reducedMotion: "reduce" });
+        const p = isolated.page;
+        try {
+          const before = await raw(p);
+          await nav(p, "calendar");
+          await choose(p, "Calendar month", "December 2026");
+          const reminder = p.getByRole("button", {
+            name: "Everyday Violet due, ฿420.35 in billing-period charges",
+          });
+          await reminder.click();
+          const drawer = p.getByRole("complementary", { name: "Day details" });
+          await drawer.getByRole("heading", { name: /December 15/ }).waitFor();
+          assert.match(
+            await drawer.locator(".drawer-billing").innerText(),
+            /Billing-period charges\s+฿420\.35\s+Oct 27 – Nov 26/,
+          );
+          assert.match(
+            await drawer.locator(".drawer-totals").innerText(),
+            /Gross expenses\s+฿0\.00/,
+          );
+          assert.match(
+            await drawer.locator(".drawer-card-totals").innerText(),
+            /Recorded this month\s+฿0\.00/,
+          );
+          await closeDayPanel(p);
+          await p.getByRole("button", { name: "Agenda", exact: true }).click();
+          await p.getByRole("button", {
+            name: /Everyday Violet due.*Billing-period charges.*฿420\.35/,
+          }).waitFor();
+          assert.deepEqual(await raw(p), before);
+        } finally {
+          await isolated.context.close();
+        }
+      },
+    );
+    await run(
       "Inline calendar totals, keyboard navigation, agenda, reload and Back preserve the ledger",
       async () => {
         const isolated = await setup(fixture()),

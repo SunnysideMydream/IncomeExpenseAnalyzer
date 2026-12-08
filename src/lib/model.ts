@@ -937,6 +937,8 @@ export function createLedgerStore(
       row.renewal = link;
     } else delete row.renewal;
     if (duplicate || !previous?.statement) delete row.statement;
+    else if (previous.statement.postedDate && row.date !== previous.date)
+      row.statement = { ...previous.statement, postedDate: undefined };
     else row.statement = previous.statement;
     const local = state.transactions.map((entry, index) => ({
       ...entry,

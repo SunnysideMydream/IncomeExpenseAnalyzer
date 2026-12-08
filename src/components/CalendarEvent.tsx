@@ -44,7 +44,8 @@ function subtitle(item: CalendarItem, today: string) {
             : "Expected renewal";
     return `${label} · ${CADENCES[subscription.cadence]}`;
   }
-  if (item.kind === "card-due") return "Payment reminder";
+  if (item.kind === "card-due")
+    return item.billing?.amount ? "Billing-period charges" : "Payment reminder";
   return [eventMeta[item.kind].label, item.card?.name]
     .filter(Boolean)
     .join(" · ");
@@ -63,6 +64,8 @@ export function CalendarEvent({
 }) {
   const { model } = useApp();
   const { Icon } = eventMeta[item.kind];
+  const amount =
+    item.kind === "card-due" ? item.billing?.amount || undefined : item.amount;
   const direction =
     item.kind === "income" ? "+" : item.kind === "expense" ? "−" : "";
   return (
@@ -84,12 +87,12 @@ export function CalendarEvent({
         <strong>{item.title}</strong>
         <small>{subtitle(item, today)}</small>
       </span>
-      {"amount" in item && (
+      {amount !== undefined && (
         <b
           className={`event-amount ${item.kind === "income" ? "positive" : ""}`}
         >
           {direction}
-          {baht2(item.amount)}
+          {baht2(amount)}
         </b>
       )}
       <ArrowRight size={14} className="planner-event-arrow" />

@@ -20,6 +20,7 @@ export interface PdfMark {
 type Slot = { center: number; role?: Column; text: string };
 const fields = {
   date: "Date",
+  posted: "Posting Date",
   note: "Description",
   expense: "Withdrawal",
   income: "Deposit",
@@ -78,7 +79,7 @@ function findPdfHeader(lines: PdfMark[][]) {
         }
       const roles = new Set(slots.flatMap(({ role }) => (role ? [role] : [])));
       if (
-        !roles.has("date") ||
+        (!roles.has("date") && !roles.has("posted")) ||
         (!roles.has("income") && !roles.has("expense") && !roles.has("amount"))
       )
         continue;
@@ -96,24 +97,26 @@ function findPdfHeader(lines: PdfMark[][]) {
         };
     }
   }
+  if (!best) return;
   // A bilingual heading may call a code column "รายการ". The final
   // Description heading identifies the narrative on those statements.
-  if (best)
-    for (const role of ["note", "date", ...moneyRoles] as const) {
-      const candidates = best.slots.filter((slot) => slot.role === role);
-      if (candidates.length < 2) continue;
-      const favored =
-        role === "date"
-          ? candidates.find((slot) => !/posting|value|ลงบัญชี/i.test(slot.text))
-          : candidates.find((slot) =>
-              /\b(?:THB|local|baht)\b|บาท/i.test(slot.text),
-            );
-      const keep =
-        favored || (role === "date" ? candidates[0] : candidates.at(-1));
-      candidates.forEach((slot) => {
-        if (slot !== keep) slot.role = undefined;
-      });
-    }
+  for (const role of ["note", "date", "posted", ...moneyRoles] as const) {
+    const candidates = best.slots.filter((slot) => slot.role === role);
+    if (candidates.length < 2) continue;
+    const favored = candidates.find((slot) =>
+      /\b(?:THB|local|baht)\b|บาท/i.test(slot.text),
+    );
+    const keep =
+      favored ||
+      (role === "date" || role === "posted" ? candidates[0] : candidates.at(-1));
+    candidates.forEach((slot) => {
+      if (slot !== keep) slot.role = undefined;
+    });
+  }
+  if (!best.slots.some((slot) => slot.role === "date")) {
+    const posted = best.slots.find((slot) => slot.role === "posted");
+    if (posted) posted.role = "date";
+  }
   return best;
 }
 

@@ -1,4 +1,5 @@
-import { Finance, nextMonth } from "./finance";
+import type { Card, Transaction } from "../types";
+import { cardDueDay, Finance, nextMonth } from "./finance";
 import { addDays, monthDay } from "./recurring";
 
 export function isCycleDay(value: unknown): value is number {
@@ -52,4 +53,48 @@ export function simulateStatement({
     purchaseStatement,
     afterCutoff: date > purchaseStatement,
   };
+}
+
+export interface CardBillingSummary {
+  start: string;
+  end: string;
+  amount: number;
+}
+
+export function cardBillingSummary(
+  card: Card,
+  dueDate: string,
+  rows: Transaction[],
+): CardBillingSummary | null {
+  const statementDay = card.statementDay;
+  const dueDay = cardDueDay(card);
+  if (
+    !isCycleDay(statementDay) ||
+    dueDay === null ||
+    !Finance.validDate(dueDate)
+  )
+    return null;
+
+  const month = dueDate.slice(0, 7);
+  const periods = [nextMonth(month, -1), month].flatMap((closingMonth) => {
+    const period = simulateStatement({
+      purchase: monthDay(closingMonth, statementDay),
+      statementDay,
+      dueDay,
+    });
+    return period?.due === dueDate ? [period] : [];
+  });
+  if (!periods.length) return null;
+
+  // A short month can put two consecutive cycles on the same due date.
+  const start = periods[0].start;
+  const end = periods.at(-1)!.statement;
+  const charges = rows.filter((row) => {
+    if (row.deleted || row.card !== card.id || row.expense <= 0) return false;
+    const posted = row.statement?.postedDate;
+    const date =
+      posted && posted >= row.date && Finance.validDate(posted) ? posted : row.date;
+    return date >= start && date <= end;
+  });
+  return { start, end, amount: Finance.totals(charges).expense };
 }

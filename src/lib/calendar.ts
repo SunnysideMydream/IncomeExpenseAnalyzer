@@ -6,6 +6,7 @@ import {
   subscriptionCharge,
   type Renewal,
 } from "./recurring";
+import { cardBillingSummary, type CardBillingSummary } from "./statement";
 
 export type CalendarItem =
   | {
@@ -25,7 +26,14 @@ export type CalendarItem =
       amount: number;
       renewal: Renewal;
     }
-  | { id: string; kind: "card-due"; date: string; title: string; card: Card };
+  | {
+      id: string;
+      kind: "card-due";
+      date: string;
+      title: string;
+      card: Card;
+      billing: CardBillingSummary | null;
+    };
 
 export function calendarItems(
   month: string,
@@ -85,13 +93,14 @@ export function calendarItems(
   if (filter === "all" || filter === "cards") {
     for (const card of cards) {
       const date = dueDateForMonth(card, month);
-      if (date && card.status !== "Completed")
+      if (date && card.status !== "Completed" && card.status !== "Removed")
         items.push({
           id: `card-due:${card.id}`,
           kind: "card-due",
           date,
           title: `${card.name} due`,
           card,
+          billing: cardBillingSummary(card, date, rows),
         });
     }
   }

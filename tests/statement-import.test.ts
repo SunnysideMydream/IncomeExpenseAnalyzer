@@ -249,7 +249,7 @@ describe("PDF statement table extraction", () => {
     ]);
     expect(result.reconciled).toBe(2);
   });
-  it("reads First Choice rows under graphical headers and uses the printed transaction total", () => {
+  it("reads First Choice rows and posting dates under graphical headers", async () => {
     const purchase = (
       y: number,
       date: string,
@@ -314,15 +314,25 @@ describe("PDF statement table extraction", () => {
     );
     expect(result.issues).toEqual([]);
     expect(
-      result.rows.map(({ date, income, expense, adjustment }) => [
-        date, income, expense, adjustment,
+      result.rows.map(({ date, postedDate, income, expense, adjustment }) => [
+        date, postedDate, income, expense, adjustment,
       ]),
     ).toEqual([
-      ["2026-11-03", 120, 0, "card repayment"],
-      ["2026-11-12", 0, 75.25, undefined],
-      ["2026-11-13", 0, 145.5, undefined],
-      ["2026-11-14", 20, 0, "card credit or refund"],
+      ["2026-11-03", "2026-11-04", 120, 0, "card repayment"],
+      ["2026-11-12", "2026-11-13", 0, 75.25, undefined],
+      ["2026-11-13", "2026-11-14", 0, 145.5, undefined],
+      ["2026-11-14", "2026-11-15", 20, 0, "card credit or refund"],
     ]);
+    const [charge] = result.rows.filter((row) => !row.adjustment);
+    const target = { kind: "card", id: "first-choice-fixture" } as const;
+    const [candidate] = await fingerprintStatement(
+      [charge], "Krungsri", "1024", target,
+    );
+    const [older] = await fingerprintStatement(
+      [{ ...charge, postedDate: undefined }], "Krungsri", "1024", target,
+    );
+    expect(candidate.statement.postedDate).toBe("2026-11-13");
+    expect(candidate.statement.key).toBe(older.statement.key);
     expect(statementPdfTable([firstPage, secondPage.slice(4)]).warnings).toEqual(
       [expect.stringContaining("differ from the statement's transaction total")],
     );

@@ -92,9 +92,13 @@ export function contrastInk(color: string) {
     ? "#111111"
     : "#FFFFFF";
 }
-export function dueDateForMonth(card: Card, month: string) {
+export function cardDueDay(card: Card) {
   const day = Number(card.dueDay || card.paymentDue?.slice(8, 10));
-  if (!Number.isInteger(day) || day < 1 || day > 31) return null;
+  return Number.isInteger(day) && day >= 1 && day <= 31 ? day : null;
+}
+export function dueDateForMonth(card: Card, month: string) {
+  const day = cardDueDay(card);
+  if (day === null) return null;
   const [year, m] = month.split("-").map(Number),
     last = new Date(year, m, 0).getDate();
   return `${month}-${String(Math.min(day, last)).padStart(2, "0")}`;
