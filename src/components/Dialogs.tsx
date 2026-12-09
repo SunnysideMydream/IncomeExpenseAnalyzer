@@ -19,6 +19,7 @@ import {
   Flag,
   Gift,
   ImagePlus,
+  Landmark,
   Power,
   Repeat2,
   ShieldCheck,
@@ -45,6 +46,7 @@ import {
 import type {
   BankAccount,
   Card,
+  CardPayment,
   BillingCadence,
   CategoryMeta,
   DialogState,
@@ -82,7 +84,8 @@ import { ProfileAvatar } from "./ProfileAvatar";
 import { COVER_PHOTO_TYPES, prepareCoverPhoto } from "../lib/cover-photo";
 import { profileDisplayName, USERNAME_MAX_LENGTH } from "../lib/profile";
 import { findCardArtwork } from "../lib/card-artwork";
-import { knownIssuer, STATEMENT_BANKS } from "../lib/statement-source";
+import { bankStatementDestination, knownIssuer, STATEMENT_BANKS } from "../lib/statement-source";
+import { cardBillingSummary, cardPaymentKey } from "../lib/statement";
 import {
   CARD_NETWORKS,
   CARD_FINISHES,
@@ -108,6 +111,10 @@ const labels: Record<DialogState["kind"], [string, string]> = {
   ],
   card: ["Add card", "Choose credit or cash, and make it yours."],
   account: ["Add bank account", "Name your account and pick a two-color cover."],
+  cardPayment: [
+    "Record card payment",
+    "Enter the amount and account you used to pay this bill.",
+  ],
   plan: [
     "Add installment plan",
     "Calculate a purchase and track its payment progress.",
@@ -149,13 +156,18 @@ const labels: Record<DialogState["kind"], [string, string]> = {
   ],
 };
 export function Dialogs() {
-  const { dialog, close, calm } = useApp();
+  const { dialog, close, calm, model } = useApp();
   const returnFocus = useRef<HTMLElement | null>(null);
   const Presence = calm ? Fragment : AnimatePresence;
   const search = dialog?.kind === "search";
   let title = dialog ? labels[dialog.kind][0] : "";
   if (dialog?.kind === "card" && dialog.card) title = "Edit card";
   if (dialog?.kind === "account" && dialog.account) title = "Edit bank account";
+  if (
+    dialog?.kind === "cardPayment" &&
+    model.cardPaymentsByBill.has(cardPaymentKey(dialog.cardId, dialog.dueDate))
+  )
+    title = "Edit card payment";
   if (dialog?.kind === "plan" && dialog.plan) title = "Edit installment plan";
   if (dialog?.kind === "category" && dialog.name) title = "Edit category";
   if (dialog?.kind === "subscription" && dialog.subscription)
@@ -171,7 +183,9 @@ export function Dialogs() {
   if (dialog?.kind === "transaction" && dialog.renewal)
     title = "Record renewal charge";
   const key =
-    dialog?.kind === "transaction"
+    dialog?.kind === "cardPayment"
+      ? `card-payment-${cardPaymentKey(dialog.cardId, dialog.dueDate)}`
+      : dialog?.kind === "transaction"
       ? `transaction-${dialog.row?.id || dialog.renewal?.subscriptionId || "new"}-${dialog.duplicate}`
       : dialog?.kind === "card"
         ? `card-${dialog.card?.id || "new"}`
@@ -283,7 +297,9 @@ function DialogBody({ dialog }: { dialog: DialogState }) {
     case "card":
       return <CardForm card={dialog.card} kind={dialog.cardKind} />;
     case "account":
-      return <AccountForm account={dialog.account} />;
+      return <AccountForm account={dialog.account} forCardPayment={dialog.forCardPayment} />;
+    case "cardPayment":
+      return <CardPaymentForm dialog={dialog} />;
     case "plan":
       return <PlanForm plan={dialog.plan} />;
     case "planDetail":
@@ -344,6 +360,7 @@ function Form({
   pending,
   deletion,
   sound = false,
+  closeOnSave = true,
 }: {
   children: ReactNode;
   save: () => void;
@@ -351,6 +368,7 @@ function Form({
   pending?: string;
   deletion?: { label: string; description: string; run: () => void };
   sound?: boolean;
+  closeOnSave?: boolean;
 }) {
   const { close, state } = useApp(),
     [error, setError] = useState(""),
@@ -364,7 +382,7 @@ function Form({
         try {
           save();
           if (sound && state.workspace.soundEffects) void playSaveSound();
-          close();
+          if (closeOnSave) close();
         } catch (error) {
           setError((error as Error).message);
         }
@@ -1450,8 +1468,14 @@ export function DayDetails({
 }
 const accountBanks = STATEMENT_BANKS.filter((bank) => bank !== "CardX" && bank !== "KTC");
 
-function AccountForm({ account }: { account?: BankAccount }) {
-  const { store, notify } = useApp();
+function AccountForm({
+  account,
+  forCardPayment,
+}: {
+  account?: BankAccount;
+  forCardPayment?: Pick<CardPayment, "cardId" | "dueDate">;
+}) {
+  const { store, notify, open } = useApp();
   const savedBank = account?.bank || "";
   const [name, setName] = useState(account?.name || "");
   const [bank, setBank] = useState<string>(accountBanks.some((item) => item === savedBank) ? savedBank : savedBank ? "Other bank" : "");
@@ -1463,6 +1487,7 @@ function AccountForm({ account }: { account?: BankAccount }) {
   return (
     <Form
       label="Save account"
+      closeOnSave={!forCardPayment}
       sound
       deletion={account && !account.archived ? {
         label: "Archive account",
@@ -1473,14 +1498,16 @@ function AccountForm({ account }: { account?: BankAccount }) {
         },
       } : undefined}
       save={() => {
-        store.saveAccount(draft, account?.id);
+        const saved = store.saveAccount(draft, account?.id);
         notify("Bank account saved.");
+        if (forCardPayment)
+          open({ kind: "cardPayment", ...forCardPayment, accountId: saved.id });
       }}
     >
       <div className="form-section">
         <div className="form-grid">
           <Field label="Account nickname" id="account-name" full>
-            <input id="account-name" value={name} maxLength={60} onChange={(event) => setName(event.target.value)} placeholder="e.g. Everyday savings" />
+            <input id="account-name" value={name} maxLength={60} onChange={(event) => setName(event.target.value)} placeholder="e.g. Everyday savings" autoFocus={Boolean(forCardPayment)} />
           </Field>
           <Field label="Bank" id="account-bank">
             <Select id="account-bank" label="Bank" value={bank} onChange={setBank} options={[
@@ -1509,6 +1536,118 @@ function AccountForm({ account }: { account?: BankAccount }) {
     </Form>
   );
 }
+
+function CardPaymentForm({
+  dialog: { cardId, dueDate, accountId },
+}: {
+  dialog: Extract<DialogState, { kind: "cardPayment" }>;
+}) {
+  const { model, store, open, notify } = useApp();
+  const card = model.activityCards.find((item) => item.id === cardId);
+  const [previous] = useState(() =>
+    model.cardPaymentsByBill.get(cardPaymentKey(cardId, dueDate)),
+  );
+  const [account, setAccount] = useState(
+    previous?.accountId ?? accountId ?? model.defaultAccount?.id ?? "",
+  );
+  const [paidDate, setPaidDate] = useState(previous?.paidDate ?? Finance.localDate());
+  const [amount, setAmount] = useState(() => {
+    const recorded = card && cardBillingSummary(card, dueDate, model.transactions);
+    return previous?.amount.toFixed(2) ?? (recorded?.amount ? recorded.amount.toFixed(2) : "");
+  });
+  const accounts = model.accounts.filter(
+    (item) => !item.archived || item.id === previous?.accountId,
+  );
+
+  if (!card && !previous)
+    return <p className="space-empty-note">This card reminder is no longer available.</p>;
+  if (!accounts.length)
+    return (
+      <div className="form-section">
+        <p className="ledger-hint">Add the bank account you paid this bill from.</p>
+        <button
+          className="primary"
+          type="button"
+          onClick={() => open({ kind: "account", forCardPayment: { cardId, dueDate } })}
+        >
+          <Landmark size={16} /> Add bank account
+        </button>
+      </div>
+    );
+
+  return (
+    <Form
+      label={previous ? "Save payment" : "Record payment"}
+      sound
+      save={() => {
+        store.saveCardPayment(
+          { cardId, dueDate, accountId: account, paidDate, amount: Number(amount) },
+          previous,
+        );
+        notify(previous ? "Card payment updated." : "Card bill marked paid.");
+      }}
+      deletion={previous ? {
+        label: "Remove payment",
+        description: "Remove this payment record and reopen the bill reminder?",
+        run: () => {
+          store.removeCardPayment(previous);
+          notify("Card payment removed.");
+        },
+      } : undefined}
+    >
+      <div className="form-section">
+        <div className="payment-form-bill">
+          <CreditCard size={20} aria-hidden="true" />
+          <div>
+            <strong>{card?.name || "Card payment"}</strong>
+            <p>Bill due {dateText(dueDate, "long")}</p>
+          </div>
+        </div>
+        <div className="form-grid">
+          <Field label="Paid from" id="card-payment-account" full>
+            <Select
+              id="card-payment-account"
+              label="Paid from"
+              value={account}
+              onChange={setAccount}
+              options={[
+                { value: "", label: "Choose a bank account" },
+                ...accounts.map((item) => ({
+                  value: item.id,
+                  label: bankStatementDestination(item).label + (item.archived ? " (archived)" : ""),
+                })),
+              ]}
+            />
+          </Field>
+          <Field label="Payment date" id="card-payment-date">
+            <DatePicker
+              id="card-payment-date"
+              label="Payment date"
+              value={paidDate}
+              onChange={setPaidDate}
+            />
+          </Field>
+          <Field label="Amount paid (THB)" id="card-payment-amount">
+            <input
+              id="card-payment-amount"
+              type="number"
+              inputMode="decimal"
+              min="0.01"
+              step="0.01"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+            />
+          </Field>
+        </div>
+        <p className="ledger-hint">
+          The payment appears in your bank account’s money out. Spending reports
+          count the original purchases.
+        </p>
+      </div>
+    </Form>
+  );
+}
+
 function CardForm({ card, kind }: { card?: Card; kind?: "credit" | "cash" }) {
   const { store, notify } = useApp();
   const savedDesign = card?.artwork?.kind === "catalog" ? findCardArtwork(card.artwork.id) : undefined;

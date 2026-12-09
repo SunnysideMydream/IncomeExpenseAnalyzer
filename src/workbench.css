@@ -1492,6 +1492,11 @@ body[data-motion="reduced"] :is(.mobile-nav-toggle, .mobile-nav-close) {
   --event-color: #b2d9ff;
   --event-background: #2a3e53;
 }
+.event-card-due.is-paid,
+.drawer-due-chip.is-paid {
+  --event-color: var(--positive);
+  --event-background: color-mix(in srgb, var(--positive) 13%, var(--surface));
+}
 .planner-chip {
   display: flex;
   align-items: center;
@@ -1533,6 +1538,9 @@ button.planner-chip:focus-visible {
   flex-shrink: 0;
   margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
+}
+.planner-chip-check {
+  flex-shrink: 0;
 }
 .planner-chip i,
 .planner-legend i {
@@ -1870,6 +1878,8 @@ button.planner-chip:focus-visible {
 }
 .drawer-due-chip {
   display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
   margin: 0.65rem 0 0;
   padding: 0.25rem 0.55rem;
   border-radius: 0.45rem;
@@ -1877,6 +1887,64 @@ button.planner-chip:focus-visible {
   background: var(--primary-light);
   font-size: 0.69rem;
   font-weight: 650;
+}
+.drawer-due-chip.is-paid {
+  color: var(--event-color);
+  background: var(--event-background);
+}
+.drawer-card-payment {
+  display: grid;
+  justify-items: start;
+  gap: 0.55rem;
+  margin: 0.65rem 0;
+}
+.drawer-card-payment > button {
+  min-height: 2.45rem;
+  font-size: 0.78rem;
+}
+.drawer-card-payment dl {
+  width: 100%;
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--surface-soft);
+  font-size: 0.74rem;
+}
+.drawer-card-payment dl > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.55rem;
+  padding-block: 0.22rem;
+}
+.drawer-card-payment dt,
+.payment-form-bill p {
+  color: var(--muted);
+}
+.drawer-card-payment dd {
+  margin: 0;
+  font-weight: 650;
+  text-align: end;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.payment-form-bill {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.7rem 0.85rem;
+  margin-bottom: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--surface-soft);
+}
+.payment-form-bill > svg {
+  flex-shrink: 0;
+  color: var(--primary);
+}
+.payment-form-bill p {
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
 }
 .drawer-billing {
   margin: 0.65rem 0;

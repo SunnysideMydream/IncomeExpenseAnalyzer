@@ -8,6 +8,7 @@ import {
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import {
   CalendarDays,
+  Check,
   ChevronLeft,
   ChevronRight,
   PanelRightOpen,
@@ -73,6 +74,7 @@ export default function Calendar() {
       model.transactions,
       model.activityCards,
       renewals,
+      model.cardPaymentsByBill,
     );
     const days = new Map<string, CalendarItem[]>();
     for (const item of events) {
@@ -91,6 +93,7 @@ export default function Calendar() {
       nextMonth(today.slice(0, 7), index + 1),
     ),
     ...model.subscriptions.map((sub) => sub.startDate.slice(0, 7)),
+    ...model.cardPayments.map((payment) => payment.dueDate.slice(0, 7)),
   ];
   const purchases = rows.filter((row) => row.card && row.expense > 0);
   const totals = Finance.totals(filter === "cards" ? purchases : rows);
@@ -121,16 +124,14 @@ export default function Calendar() {
     detailTrigger.current = trigger;
     selectDay(day);
     const items = days.get(day) ?? [];
-    const hasBilling = items.some(
-      (item) => item.kind === "card-due" && (item.billing?.amount ?? 0) > 0,
-    );
+    const hasCardReminder = items.some((item) => item.kind === "card-due");
     const hasActivity = items.some(
       (item) => item.kind === "income" || item.kind === "expense",
     );
     const defaultSection = filter === "all" ? "activity" : filter;
     setDetailSection(
       section ??
-        (filter === "all" && hasBilling && !hasActivity
+        (filter === "all" && hasCardReminder && !hasActivity
           ? "cards"
           : defaultSection),
     );
@@ -403,10 +404,13 @@ export default function Calendar() {
                           {items.length > 0 && (
                             <div className="planner-cell-events">
                               {items.slice(0, 2).map((item) => {
-                                const billingAmount =
-                                  item.kind === "card-due" && item.billing?.amount
-                                    ? baht2(item.billing.amount)
+                                const payment =
+                                  item.kind === "card-due" ? item.payment : undefined;
+                                const cardAmount =
+                                  item.kind === "card-due"
+                                    ? payment?.amount ?? item.billing?.amount
                                     : undefined;
+                                const cardAmountLabel = cardAmount ? baht2(cardAmount) : "";
                                 const content = (
                                   <>
                                     <RecordIcon
@@ -415,21 +419,25 @@ export default function Calendar() {
                                         model.subscriptions,
                                       )}
                                       size={12}
-                                      fallback={<i />}
+                                      fallback={
+                                        payment ? (
+                                          <Check className="planner-chip-check" size={11} />
+                                        ) : <i />
+                                      }
                                     />
                                     <span>
                                       {item.kind === "income"
                                         ? `+${baht2(item.amount)}`
                                         : item.title}
                                     </span>
-                                    {billingAmount && (
+                                    {cardAmountLabel && (
                                       <b className="planner-chip-amount">
-                                        {billingAmount}
+                                        {cardAmountLabel}
                                       </b>
                                     )}
                                   </>
                                 );
-                                const className = `planner-chip event-${item.kind}`;
+                                const className = `planner-chip event-${item.kind}${payment ? " is-paid" : ""}`;
                                 if (
                                   item.kind === "renewal" ||
                                   item.kind === "card-due"
@@ -437,8 +445,10 @@ export default function Calendar() {
                                   const renewal = item.kind === "renewal";
                                   const label = renewal
                                     ? `Edit ${item.title} subscription`
-                                    : billingAmount
-                                      ? `${item.title}, ${billingAmount} in billing-period charges`
+                                    : payment
+                                      ? `${item.title}, ${cardAmountLabel}`
+                                      : cardAmountLabel
+                                      ? `${item.title}, ${cardAmountLabel} in billing-period charges`
                                       : item.title;
                                   return (
                                     <button

@@ -1,6 +1,7 @@
 import type {
   BankAccount,
   Card,
+  CardPayment,
   CategoryMeta,
   LedgerState,
   Plan,
@@ -14,7 +15,6 @@ import type {
 import {
   calcPlan,
   COLORS,
-  dueDateForMonth,
   Finance,
   nextMonth,
   normalizeColor,
@@ -40,7 +40,7 @@ import {
 } from "./appearance";
 import { isSiteIcon } from "./site-icon";
 import { isProfileUsername, USERNAME_MAX_LENGTH } from "./profile";
-import { isCycleDay } from "./statement";
+import { cardPaymentKey, cardReminderDate, isCycleDay } from "./statement";
 import {
   bankStatementDestination,
   cardStatementDestination,
@@ -129,7 +129,9 @@ export function readState(
         if (property === "subscriptions") validateSubscriptions(parsed);
         if (property === "workspace") {
           assertRecord(parsed, "Invalid saved workspace.");
-          validateWorkspaceAccounts(parsed as Partial<Workspace>);
+          const workspace = parsed as Partial<Workspace>;
+          const accounts = validateWorkspaceAccounts(workspace);
+          validateCardPayments(workspace.cardPayments, accounts);
         }
         (result as unknown as Record<string, unknown>)[property] = parsed;
       }
@@ -331,9 +333,17 @@ export function selectLedger(state: LedgerState, workbook: Workbook) {
     transactions,
     data.months.map((row) => row.month),
   );
+  const cardPayments = state.workspace.cardPayments ?? [];
+  const cardPaymentsByBill = new Map(
+    cardPayments.map((payment) => [
+      cardPaymentKey(payment.cardId, payment.dueDate),
+      payment,
+    ]),
+  );
   const usedCards = new Set([
     ...transactions.map((row) => row.card),
     ...plans.map((plan) => plan.card),
+    ...cardPayments.map((payment) => payment.cardId),
   ]);
   const activityCards: Card[] = [
     ...cards,
@@ -350,19 +360,22 @@ export function selectLedger(state: LedgerState, workbook: Workbook) {
   const renewals = createRenewalIndex(subscriptions, transactions);
   const upcoming = (today = Finance.localDate()) =>
     cards
-      .filter((card) => card.status !== "Completed")
       .flatMap((card) => {
-        const month = today.slice(0, 7);
-        let date = dueDateForMonth(card, month);
-        if (date && date < today)
-          date = dueDateForMonth(card, nextMonth(month));
-        return date ? [{ ...card, date }] : [];
+        let date = cardReminderDate(card, today.slice(0, 7));
+        while (date && Finance.validDate(date)) {
+          if (date >= today && !cardPaymentsByBill.has(cardPaymentKey(card.id, date)))
+            return [{ ...card, date }];
+          date = cardReminderDate(card, nextMonth(date.slice(0, 7)));
+        }
+        return [];
       })
       .sort((a, b) => a.date.localeCompare(b.date));
   return {
     data,
     transactions,
     ...accountsFrom(state.workspace),
+    cardPayments,
+    cardPaymentsByBill,
     cards,
     activityCards,
     plans,
@@ -396,6 +409,48 @@ function validateWorkspaceAccounts(prefs: Pick<Workspace, "bankAccounts" | "defa
       !prefs.bankAccounts?.some((account) => account.id === prefs.defaultAccountId && !account.archived))
     throw Error("The default bank account must be active.");
   return ids;
+}
+function validateCardPayment(payment: CardPayment) {
+  if (
+    !payment ||
+    typeof payment.cardId !== "string" ||
+    !payment.cardId.trim() ||
+    typeof payment.accountId !== "string" ||
+    !payment.accountId
+  )
+    throw Error("Choose a bank account for this card payment.");
+  if (!Finance.validDate(payment.dueDate) || !Finance.validDate(payment.paidDate))
+    throw Error("Enter a valid payment date.");
+  if (
+    !Number.isFinite(payment.amount) ||
+    payment.amount <= 0 ||
+    payment.amount > 1e12 ||
+    Finance.money(payment.amount) !== payment.amount
+  )
+    throw Error("Enter a positive payment amount with up to two decimal places.");
+}
+function validateCardPayments(payments: Workspace["cardPayments"], accounts: Set<string>) {
+  if (payments === undefined) return;
+  if (!Array.isArray(payments)) throw Error("Invalid card payments in backup.");
+  const seen = new Set<string>();
+  for (const payment of payments) {
+    validateCardPayment(payment);
+    if (!accounts.has(payment.accountId))
+      throw Error("A card payment refers to an unknown bank account.");
+    const key = cardPaymentKey(payment.cardId, payment.dueDate);
+    if (seen.has(key)) throw Error("Duplicate card payment in backup.");
+    seen.add(key);
+  }
+}
+function checkPaymentRevision(saved?: CardPayment, previous?: CardPayment) {
+  if (
+    saved?.cardId !== previous?.cardId ||
+    saved?.dueDate !== previous?.dueDate ||
+    saved?.paidDate !== previous?.paidDate ||
+    saved?.accountId !== previous?.accountId ||
+    saved?.amount !== previous?.amount
+  )
+    throw Error("This bill’s payment has changed. Reopen the bill and try again.");
 }
 function validateProfile(profile: Workspace["profile"]) {
   if (profile === undefined) return;
@@ -552,6 +607,7 @@ export function validateState(state: LedgerState) {
   }
   const prefs = state.workspace;
   const accountIds = validateWorkspaceAccounts(prefs);
+  validateCardPayments(prefs.cardPayments, accountIds);
   validateProfile(prefs.profile);
   if (
     prefs.density !== undefined &&
@@ -882,6 +938,42 @@ export function createLedgerStore(
     const workspace = { ...state.workspace, bankAccounts: next, defaultAccountId: defaultAccount?.id };
     commit({ workspace: { ...workspace, defaultAccountId: accountsFrom(workspace).defaultAccount?.id } });
   }
+  function saveCardPayment(payment: CardPayment, previous?: CardPayment) {
+    validateCardPayment(payment);
+    if (payment.paidDate > Finance.localDate())
+      throw Error("Choose today or an earlier payment date.");
+
+    const latest = readState(storage, mode);
+    const ledger = selectLedger(latest, workbook);
+    const key = cardPaymentKey(payment.cardId, payment.dueDate);
+    const saved = ledger.cardPaymentsByBill.get(key);
+    checkPaymentRevision(saved, previous);
+    if (!saved) {
+      const card = ledger.cards.find((item) => item.id === payment.cardId);
+      if (!card || cardReminderDate(card, payment.dueDate.slice(0, 7)) !== payment.dueDate)
+        throw Error("This payment reminder is no longer scheduled for that date.");
+    } else if (payment.dueDate !== saved.dueDate) {
+      throw Error("This payment belongs to a different due date.");
+    }
+    const account = ledger.accounts.find((item) => item.id === payment.accountId);
+    if (!account || (account.archived && account.id !== saved?.accountId))
+      throw Error("Choose an active bank account.");
+    const cardPayments = [
+      ...ledger.cardPayments.filter((item) => item !== saved),
+      payment,
+    ];
+    commit({ workspace: { ...latest.workspace, cardPayments } });
+  }
+  function removeCardPayment(payment: CardPayment) {
+    const { workspace } = readState(storage, mode);
+    const payments = workspace.cardPayments ?? [];
+    const key = cardPaymentKey(payment.cardId, payment.dueDate);
+    const saved = payments.find((item) => cardPaymentKey(item.cardId, item.dueDate) === key);
+    checkPaymentRevision(saved, payment);
+    commit({
+      workspace: { ...workspace, cardPayments: payments.filter((item) => item !== saved) },
+    });
+  }
   function saveTransaction(
     input: Transaction,
     editId?: string,
@@ -1137,6 +1229,7 @@ export function createLedgerStore(
     const { [id]: removed, ...cardOverrides } = state.cardOverrides;
     const retainName =
       id.startsWith("base-") ||
+      ledger.cardPayments.some((payment) => payment.cardId === id) ||
       ledger.transactions.some((row) => row.card === id) ||
       ledger.plans.some((plan) => plan.card === id) ||
       state.undo?.transactions.some((row) => row.card === id) ||
@@ -1317,6 +1410,8 @@ export function createLedgerStore(
     saveAccount,
     setDefaultAccount,
     archiveAccount,
+    saveCardPayment,
+    removeCardPayment,
     importStatement,
     saveSubscription,
     deleteSubscription,

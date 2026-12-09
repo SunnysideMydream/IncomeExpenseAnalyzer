@@ -105,6 +105,59 @@
   font-size: clamp(0.85rem, 2vw, 1.12rem);
   overflow-wrap: anywhere;
 }
+.account-card-payments {
+  margin-bottom: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--surface-soft);
+}
+.account-card-payments summary,
+.account-card-payments li button {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.6rem 0.7rem;
+  font-size: 0.78rem;
+}
+.account-card-payments summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.account-card-payments summary::-webkit-details-marker {
+  display: none;
+}
+.account-card-payments[open] summary svg {
+  rotate: 180deg;
+}
+.account-card-payments b {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+.account-card-payments ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.account-card-payments li button {
+  width: 100%;
+  min-height: 2.6rem;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+  justify-content: space-between;
+}
+.account-card-payments li button:hover {
+  background: var(--surface-hover);
+}
+.account-card-payments li small {
+  display: block;
+  margin-top: 0.12rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
 .account-tile-actions button {
   display: inline-flex;
   align-items: center;

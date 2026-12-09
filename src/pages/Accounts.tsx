@@ -1,6 +1,7 @@
 import {
   Archive,
   ArrowRight,
+  ChevronDown,
   FileUp,
   Landmark,
   Pencil,
@@ -11,7 +12,9 @@ import { EMPTY_FILTERS, useApp } from "../context";
 import { AccountBook } from "../components/AccountBook";
 import { MonthPicker } from "../components/common";
 import { baht2, Finance, monthText, signedMoney } from "../lib/finance";
-import type { BankAccount, Transaction } from "../types";
+import { dateText } from "../lib/recurring";
+import { cardPaymentKey } from "../lib/statement";
+import type { BankAccount, CardPayment, Transaction } from "../types";
 
 export default function Accounts() {
   const { model, open, month, setMonth } = useApp();
@@ -22,6 +25,7 @@ export default function Accounts() {
     if (rows) rows.push(row);
     else activity.set(row.account, [row]);
   }
+  const payments = model.cardPayments.filter((payment) => payment.paidDate.startsWith(month));
   const active = model.activeAccounts
     .slice()
     .sort(
@@ -42,6 +46,7 @@ export default function Accounts() {
             value={month}
             onChange={setMonth}
             label="Accounts month"
+            extra={model.cardPayments.map((payment) => payment.paidDate.slice(0, 7))}
           />
           <button className="primary" onClick={() => open({ kind: "account" })}>
             <Plus size={16} /> Add account
@@ -65,6 +70,7 @@ export default function Accounts() {
                 key={account.id}
                 account={account}
                 rows={activity.get(account.id) || []}
+                payments={payments.filter((payment) => payment.accountId === account.id)}
               />
             ))}
           </div>
@@ -92,6 +98,7 @@ export default function Accounts() {
                 key={account.id}
                 account={account}
                 rows={activity.get(account.id) || []}
+                payments={payments.filter((payment) => payment.accountId === account.id)}
               />
             ))}
           </div>
@@ -104,13 +111,16 @@ export default function Accounts() {
 function AccountTile({
   account,
   rows,
+  payments,
 }: {
   account: BankAccount;
   rows: Transaction[];
+  payments: CardPayment[];
 }) {
   const { model, month, open, openMonth, setFilters, store, notify } = useApp();
   const primary = account.id === model.defaultAccount?.id;
   const { income, expense, net } = Finance.totals(rows);
+  const paid = Finance.money(payments.reduce((total, payment) => total + payment.amount, 0));
   function change(run: () => void, message: string) {
     try {
       run();
@@ -133,13 +143,45 @@ function AccountTile({
         </div>
         <div>
           <dt>Money out</dt>
-          <dd className="negative">{baht2(expense)}</dd>
+          <dd className="negative">{baht2(expense + paid)}</dd>
         </div>
         <div>
           <dt>Net activity</dt>
-          <dd>{signedMoney(net)}</dd>
+          <dd>{signedMoney(net - paid)}</dd>
         </div>
       </dl>
+      {payments.length > 0 && (
+        <details className="account-card-payments">
+          <summary>
+            <span>Card payments</span>
+            <b>{baht2(paid)}</b>
+            <ChevronDown size={15} aria-hidden="true" />
+          </summary>
+          <ul>
+            {payments.slice().sort((a, b) => b.paidDate.localeCompare(a.paidDate)).map((payment) => {
+              const card = model.activityCards.find((item) => item.id === payment.cardId);
+              return (
+                <li key={cardPaymentKey(payment.cardId, payment.dueDate)}>
+                  <button
+                    type="button"
+                    onClick={() => open({
+                      kind: "cardPayment",
+                      cardId: payment.cardId,
+                      dueDate: payment.dueDate,
+                    })}
+                  >
+                    <span>
+                      <strong>{card?.name || "Card payment"}</strong>
+                      <small>Paid {dateText(payment.paidDate)}</small>
+                    </span>
+                    <b>{baht2(payment.amount)}</b>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
       <div className="account-tile-actions">
         <button
           className="secondary"

@@ -65,8 +65,14 @@ export default function Overview() {
     days = Finance.daily(rows);
   const today = Finance.localDate();
   const upcoming = useMemo(
-    () => paymentTimeline(today, model.cards, model.renewals.upcoming(today)),
-    [today, model.cards, model.renewals],
+    () =>
+      paymentTimeline(
+        today,
+        model.cards,
+        model.renewals.upcoming(today),
+        model.cardPaymentsByBill,
+      ),
+    [today, model.cards, model.renewals, model.cardPaymentsByBill],
   );
   const commitment = active.reduce((total, plan) => total + plan.monthly, 0),
     stats = [

@@ -87,6 +87,13 @@ export interface BankAccount {
   color2: string;
   archived?: boolean;
 }
+export interface CardPayment {
+  cardId: string;
+  dueDate: string;
+  accountId: string;
+  paidDate: string;
+  amount: number;
+}
 export interface Plan {
   id: string;
   name: string;
@@ -129,6 +136,7 @@ export interface Workspace {
   subscriptionReminderDays?: number;
   bankAccounts?: BankAccount[];
   defaultAccountId?: string;
+  cardPayments?: CardPayment[];
 }
 export interface Totals {
   income: number;
@@ -208,7 +216,12 @@ export type DialogState =
     }
   | { kind: "day"; date: string; filtered?: boolean }
   | { kind: "card"; card?: Card; cardKind?: "cash" | "credit" }
-  | { kind: "account"; account?: BankAccount }
+  | {
+      kind: "account";
+      account?: BankAccount;
+      forCardPayment?: Pick<CardPayment, "cardId" | "dueDate">;
+    }
+  | { kind: "cardPayment"; cardId: string; dueDate: string; accountId?: string }
   | { kind: "statementImport"; target?: StatementTarget }
   | { kind: "plan"; plan?: Plan }
   | { kind: "planDetail"; plan: Plan }

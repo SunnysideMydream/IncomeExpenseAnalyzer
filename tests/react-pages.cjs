@@ -1822,6 +1822,77 @@ async function screenshot(page, name) {
       },
     );
     await run(
+      "A paid card bill keeps its payment account and amount without creating an expense",
+      async () => {
+        const state = fixture();
+        const card = state["mw-cards"][0];
+        card.statementDay = 26;
+        card.dueDay = 15;
+        state["mw-tx"].push({
+          id: "tx-fixture-card-bill",
+          date: "2026-09-14",
+          expense: 198.25,
+          income: 0,
+          categories: {},
+          card: card.id,
+        });
+        state["mw-workspace"].bankAccounts = [
+          { id: "acct-default", name: "Savings", bank: "KBank", lastDigits: "0234", color: "#2C9B72", color2: "#17211F" },
+          { id: "acct-bills", name: "Bills account", bank: "SCB", lastDigits: "1432", color: "#8562CB", color2: "#272445" },
+        ];
+        state["mw-workspace"].defaultAccountId = "acct-default";
+        const { page: p, context } = await setup(state, { reducedMotion: "reduce" });
+        try {
+          const transactions = await stored(p, "mw-tx");
+          await nav(p, "calendar");
+          const monthTotals = p.getByRole("region", { name: "Calendar month totals" });
+          const before = await monthTotals.innerText();
+          const reminder = p.getByRole("button", { name: /Everyday Violet due.*฿198\.25/ });
+          await reminder.click();
+          const drawer = p.getByRole("complementary", { name: "Day details" });
+          await drawer.getByRole("button", { name: "Record payment", exact: true }).click();
+          const modal = p.getByRole("dialog", { name: "Record card payment" });
+          assert.equal(await modal.getByLabel("Amount paid (THB)").inputValue(), "198.25");
+          await choose(p, "Paid from", "Bills account · SCB · •••• 1432");
+          await modal.getByLabel("Payment date", { exact: true }).fill("2026-10-15");
+          await modal.getByLabel("Amount paid (THB)").fill("193.45");
+          await modal.getByRole("button", { name: "Record payment", exact: true }).click();
+          await modal.waitFor({ state: "detached" });
+          const summary = drawer.getByRole("term").filter({ hasText: "Amount paid" });
+          await summary.waitFor();
+          assert.match(await drawer.locator(".drawer-card-payment").innerText(), /Amount paid\s+฿193\.45[\s\S]*Paid from\s+Bills account/);
+          assert.equal(await monthTotals.innerText(), before);
+          assert.deepEqual(await stored(p, "mw-tx"), transactions);
+          await p.reload();
+          await p.getByRole("button", { name: /Everyday Violet paid, ฿193\.45/ }).waitFor();
+
+          await nav(p, "accounts");
+          const account = p.getByRole("article", { name: "Bills account" });
+          assert.match(await account.locator(".account-tile-metrics").innerText(), /Money out\s+฿193\.45/);
+          await account.locator("summary").click();
+          await account.getByRole("button", { name: /Everyday Violet.*Oct 15/ }).click();
+          const edit = p.getByRole("dialog", { name: "Edit card payment" });
+          assert.equal(await edit.getByLabel("Payment date", { exact: true }).inputValue(), "2026-10-15");
+          await edit.getByLabel("Amount paid (THB)").fill("195.55");
+          await edit.getByRole("button", { name: "Save payment", exact: true }).click();
+          await edit.waitFor({ state: "detached" });
+          assert.match(await account.locator(".account-tile-metrics").innerText(), /Money out\s+฿195\.55/);
+          await account.getByRole("button", { name: /Everyday Violet.*Oct 15/ }).click();
+          await edit.getByRole("button", { name: "Remove payment", exact: true }).click();
+          await edit.locator(".record-delete-confirm").getByRole("button", {
+            name: "Remove payment",
+            exact: true,
+          }).click();
+          await edit.waitFor({ state: "detached" });
+          assert.deepEqual(await stored(p, "mw-tx"), transactions);
+          await nav(p, "calendar");
+          await reminder.waitFor();
+        } finally {
+          await context.close();
+        }
+      },
+    );
+    await run(
       "Inline calendar totals, keyboard navigation, agenda, reload and Back preserve the ledger",
       async () => {
         const isolated = await setup(fixture()),

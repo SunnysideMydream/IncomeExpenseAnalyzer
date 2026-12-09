@@ -3,6 +3,7 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  CircleCheck,
   CreditCard,
   Plus,
   Repeat2,
@@ -10,9 +11,10 @@ import {
 } from "lucide-react";
 import { useApp } from "../context";
 import { calendarItems } from "../lib/calendar";
-import { baht2, dueDateForMonth, Finance, signedMoney } from "../lib/finance";
+import { baht2, Finance, signedMoney } from "../lib/finance";
 import { addDays, dateText, plansInMonth } from "../lib/recurring";
-import { cardBillingSummary } from "../lib/statement";
+import { cardBillingSummary, cardPaymentKey, cardReminderDate } from "../lib/statement";
+import { bankStatementDestination } from "../lib/statement-source";
 import type { CalendarDetailSection } from "../types";
 import { CalendarEvent } from "./CalendarEvent";
 import { PlanIcon } from "./RecordIcon";
@@ -38,11 +40,9 @@ export function CalendarDetails({
     );
     const dayRows = monthRows.filter((row) => row.date === date);
     const cards = model.activityCards.flatMap((card) => {
-      const due = dueDateForMonth(card, month);
-      const dueToday =
-        due === date &&
-        card.status !== "Completed" &&
-        card.status !== "Removed";
+      const payment = model.cardPaymentsByBill.get(cardPaymentKey(card.id, month));
+      const dueToday = cardReminderDate(card, month, payment) === date;
+      const account = payment && model.accounts.find((item) => item.id === payment.accountId);
       const purchases = dayRows.filter(
         (row) => row.card === card.id && row.expense > 0,
       );
@@ -51,6 +51,8 @@ export function CalendarDetails({
         {
           card,
           dueToday,
+          payment: dueToday ? payment : undefined,
+          accountLabel: account ? bankStatementDestination(account).label : "",
           billing: dueToday
             ? cardBillingSummary(card, date, model.transactions)
             : null,
@@ -197,6 +199,8 @@ export function CalendarDetails({
                   card,
                   dueToday,
                   billing,
+                  payment,
+                  accountLabel,
                   purchases,
                   dayTotal,
                   monthTotal,
@@ -219,8 +223,9 @@ export function CalendarDetails({
                       </div>
                     </header>
                     {dueToday && (
-                      <p className="drawer-due-chip">
-                        Payment reminder · {dateText(date)}
+                      <p className={`drawer-due-chip${payment ? " is-paid" : ""}`}>
+                        {payment ? <><CircleCheck size={14} /> Paid</> : "Payment reminder"}
+                        {" · Due "}{dateText(date)}
                       </p>
                     )}
                     {billing ? (
@@ -232,13 +237,32 @@ export function CalendarDetails({
                         <p>
                           {dateText(billing.start)} – {dateText(billing.end)}
                         </p>
-                        <p>Check your statement for the balance due.</p>
+                        {!payment && <p>Check your statement for the balance due.</p>}
                       </div>
-                    ) : dueToday && card.statementDay == null ? (
+                    ) : dueToday && !payment && card.statementDay == null ? (
                       <p className="drawer-card-count">
                         Set a closing day to see billing-period charges.
                       </p>
                     ) : null}
+                    {dueToday && (
+                      <div className="drawer-card-payment">
+                        {payment && (
+                          <dl aria-label="Recorded card payment">
+                            <div><dt>Amount paid</dt><dd>{baht2(payment.amount)}</dd></div>
+                            <div><dt>Paid on</dt><dd>{dateText(payment.paidDate, "long")}</dd></div>
+                            <div><dt>Paid from</dt><dd>{accountLabel || "Bank account"}</dd></div>
+                          </dl>
+                        )}
+                        <button
+                          className={payment ? "secondary" : "primary"}
+                          onClick={() =>
+                            open({ kind: "cardPayment", cardId: card.id, dueDate: date })
+                          }
+                        >
+                          {payment ? "Edit payment" : "Record payment"}
+                        </button>
+                      </div>
+                    )}
                     <dl className="drawer-card-totals">
                       <div>
                         <dt>Recorded this day</dt>

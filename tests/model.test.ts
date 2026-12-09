@@ -5,12 +5,15 @@ import {
   createLedgerStore,
   DEFAULTS,
   emptyWorkbook,
+  ledgerSnapshot,
   parseBackup,
   parseInstallmentRecovery,
+  parseLedgerSnapshot,
   readState,
   selectLedger,
 } from "../src/lib/model";
 import { calcPlan, dueDateForMonth, Finance } from "../src/lib/finance";
+import { calendarItems, paymentTimeline } from "../src/lib/calendar";
 import { glyphForPlan } from "../src/lib/appearance";
 import { normalizeSiteHost } from "../src/lib/site-icon";
 import type {
@@ -113,6 +116,66 @@ describe("React data compatibility", () => {
     expect(ledger.transactions.find((row) => row.id === linked.id)?.account).toBe(second.id);
     store.archiveAccount(second.id, false);
     expect(store.model().activeAccounts).toHaveLength(2);
+  });
+  it("records a card bill payment outside spending and keeps its original bill date through edits and backups", () => {
+    const storage = memory();
+    const store = createLedgerStore(storage, emptyWorkbook(), "fresh");
+    const credit = { ...card, kind: "credit" as const, dueDay: 15, statementDay: 26 };
+    store.saveCard(credit);
+    const account = store.saveAccount({
+      name: "Bills account",
+      bank: "KBank",
+      lastDigits: "2234",
+      color: "#224466",
+      color2: "#13A85E",
+    });
+    store.saveTransaction(expense({ date: "2025-10-22", card: card.id }));
+    const spending = storage.getItem("mw-tx");
+    const payment = {
+      cardId: credit.id,
+      dueDate: "2025-11-15",
+      accountId: account.id,
+      paidDate: "2025-11-12",
+      amount: 155.45,
+    };
+    const stale = createLedgerStore(storage, emptyWorkbook(), "fresh");
+    expect(() => store.saveCardPayment({ ...payment, amount: 155.451 })).toThrow(/two decimal/);
+    expect(() => store.saveCardPayment({ ...payment, paidDate: "9999-12-31" })).toThrow(/earlier/);
+    expect(() => store.saveCardPayment({ ...payment, dueDate: "2025-11-16" })).toThrow(/no longer scheduled/);
+    store.saveCardPayment(payment);
+    expect(() => stale.saveCardPayment(payment)).toThrow(/has changed/);
+    expect(Finance.totals(store.model().transactions).expense).toBe(120.5);
+    expect(storage.getItem("mw-tx")).toBe(spending);
+    store.saveCard({ ...credit, dueDay: 16 }, true);
+
+    const ledger = store.model();
+    expect(calendarItems(
+      "2025-11", "all", ledger.transactions, ledger.activityCards, [], ledger.cardPaymentsByBill,
+    )).toEqual([expect.objectContaining({
+      date: payment.dueDate,
+      title: `${credit.name} paid`,
+      payment,
+    })]);
+    expect(ledger.upcoming("2025-11-12")[0].date).toBe("2025-12-16");
+    expect(paymentTimeline(
+      "2025-11-12", ledger.cards, [], ledger.cardPaymentsByBill,
+    ).cardCount).toBe(0);
+    expect(parseLedgerSnapshot(ledgerSnapshot(store.getSnapshot())).workspace.cardPayments).toEqual([payment]);
+
+    store.archiveAccount(account.id, true);
+    store.deleteCard(credit.id);
+    const edited = { ...payment, amount: 160.05 };
+    store.saveCardPayment(edited, payment);
+    const restored = parseBackup(backupSource(store.getSnapshot()));
+    expect(restored.workspace.cardPayments).toEqual([edited]);
+    expect(selectLedger(restored, emptyWorkbook()).activityCards).toEqual([
+      expect.objectContaining({ id: credit.id, status: "Removed" }),
+    ]);
+    expect(() => store.removeCardPayment(payment)).toThrow(/has changed/);
+    store.removeCardPayment(edited);
+    store.reload();
+    expect(store.model().cardPayments).toEqual([]);
+    expect(storage.getItem("mw-tx")).toBe(spending);
   });
   it("round-trips an artwork catalog ID and a framed upload for existing cards", () => {
     const storage = memory();

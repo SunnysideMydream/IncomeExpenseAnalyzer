@@ -1,12 +1,17 @@
-import type { CalendarFilter, Card, Transaction } from "../types";
-import { dueDateForMonth, Finance } from "./finance";
+import type { CalendarFilter, Card, CardPayment, Transaction } from "../types";
+import { Finance } from "./finance";
 import {
   addDays,
   monthDay,
   subscriptionCharge,
   type Renewal,
 } from "./recurring";
-import { cardBillingSummary, type CardBillingSummary } from "./statement";
+import {
+  cardBillingSummary,
+  cardPaymentKey,
+  cardReminderDate,
+  type CardBillingSummary,
+} from "./statement";
 
 export type CalendarItem =
   | {
@@ -33,6 +38,7 @@ export type CalendarItem =
       title: string;
       card: Card;
       billing: CardBillingSummary | null;
+      payment?: CardPayment;
     };
 
 export function calendarItems(
@@ -41,6 +47,7 @@ export function calendarItems(
   rows: Transaction[],
   cards: Card[],
   renewals: Renewal[],
+  payments?: ReadonlyMap<string, CardPayment>,
 ): CalendarItem[] {
   const items: CalendarItem[] = [];
   const byId = new Map(cards.map((card) => [card.id, card]));
@@ -92,15 +99,17 @@ export function calendarItems(
   }
   if (filter === "all" || filter === "cards") {
     for (const card of cards) {
-      const date = dueDateForMonth(card, month);
-      if (date && card.status !== "Completed" && card.status !== "Removed")
+      const payment = payments?.get(cardPaymentKey(card.id, month));
+      const date = cardReminderDate(card, month, payment);
+      if (date)
         items.push({
           id: `card-due:${card.id}`,
           kind: "card-due",
           date,
-          title: `${card.name} due`,
+          title: `${card.name} ${payment ? "paid" : "due"}`,
           card,
           billing: cardBillingSummary(card, date, rows),
+          payment,
         });
     }
   }
@@ -122,6 +131,7 @@ export function paymentTimeline(
   start: string,
   cards: Card[],
   renewals: Renewal[],
+  payments?: ReadonlyMap<string, CardPayment>,
 ) {
   const dates = Array.from({ length: 30 }, (_, index) => addDays(start, index));
   const end = dates[29];
@@ -135,12 +145,13 @@ export function paymentTimeline(
   let cardCount = 0;
 
   for (const month of months) {
-    for (const event of calendarItems(month, "all", [], cards, scheduled)) {
+    for (const event of calendarItems(month, "all", [], cards, scheduled, payments)) {
       if (event.date < start || event.date > end) continue;
       if (event.kind === "renewal") {
         renewalTotal += event.amount;
         renewalCount++;
       } else if (event.kind === "card-due") {
+        if (event.payment) continue;
         cardCount++;
       } else continue;
       const events = byDay.get(event.date) || [];

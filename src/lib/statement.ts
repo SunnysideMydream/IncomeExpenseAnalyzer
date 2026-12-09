@@ -1,5 +1,5 @@
-import type { Card, Transaction } from "../types";
-import { cardDueDay, Finance, nextMonth } from "./finance";
+import type { Card, CardPayment, Transaction } from "../types";
+import { cardDueDay, dueDateForMonth, Finance, nextMonth } from "./finance";
 import { addDays, monthDay } from "./recurring";
 
 export function isCycleDay(value: unknown): value is number {
@@ -59,6 +59,16 @@ export interface CardBillingSummary {
   start: string;
   end: string;
   amount: number;
+}
+
+export function cardPaymentKey(cardId: string, dueDate: string) {
+  return `${dueDate.slice(0, 7)}:${cardId}`;
+}
+
+export function cardReminderDate(card: Card, month: string, payment?: CardPayment) {
+  if (payment) return payment.dueDate;
+  if (card.status === "Completed" || card.status === "Removed") return null;
+  return dueDateForMonth(card, month);
 }
 
 export function cardBillingSummary(

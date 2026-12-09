@@ -2,12 +2,13 @@ import {
   ArrowDownLeft,
   ArrowRight,
   ArrowUpRight,
+  CircleCheck,
   CreditCard,
   Repeat2,
 } from "lucide-react";
 import type { CalendarItem } from "../lib/calendar";
 import { baht2 } from "../lib/finance";
-import { CADENCES } from "../lib/recurring";
+import { CADENCES, dateText } from "../lib/recurring";
 import { useApp } from "../context";
 import type { Subscription } from "../types";
 import { RecordIcon } from "./RecordIcon";
@@ -44,8 +45,10 @@ function subtitle(item: CalendarItem, today: string) {
             : "Expected renewal";
     return `${label} · ${CADENCES[subscription.cadence]}`;
   }
-  if (item.kind === "card-due")
+  if (item.kind === "card-due") {
+    if (item.payment) return `Paid on ${dateText(item.payment.paidDate)}`;
     return item.billing?.amount ? "Billing-period charges" : "Payment reminder";
+  }
   return [eventMeta[item.kind].label, item.card?.name]
     .filter(Boolean)
     .join(" · ");
@@ -63,9 +66,12 @@ export function CalendarEvent({
   opensDialog?: boolean;
 }) {
   const { model } = useApp();
-  const { Icon } = eventMeta[item.kind];
+  const payment = item.kind === "card-due" ? item.payment : undefined;
+  const Icon = payment ? CircleCheck : eventMeta[item.kind].Icon;
   const amount =
-    item.kind === "card-due" ? item.billing?.amount || undefined : item.amount;
+    item.kind === "card-due"
+      ? payment?.amount ?? (item.billing?.amount || undefined)
+      : item.amount;
   const direction =
     item.kind === "income" ? "+" : item.kind === "expense" ? "−" : "";
   return (
@@ -76,7 +82,7 @@ export function CalendarEvent({
       aria-haspopup={opensDialog ? "dialog" : undefined}
       onClick={(event) => onOpen(event.currentTarget)}
     >
-      <span className={`planner-event-icon event-${item.kind}`}>
+      <span className={`planner-event-icon event-${item.kind}${payment ? " is-paid" : ""}`}>
         <RecordIcon
           site={siteForEvent(item, model.subscriptions)}
           size={17}
