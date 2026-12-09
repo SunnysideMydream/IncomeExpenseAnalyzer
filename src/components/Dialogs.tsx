@@ -301,7 +301,7 @@ function DialogBody({ dialog }: { dialog: DialogState }) {
     case "cardPayment":
       return <CardPaymentForm dialog={dialog} />;
     case "plan":
-      return <PlanForm plan={dialog.plan} />;
+      return <PlanForm plan={dialog.plan} onCreated={dialog.onCreated} />;
     case "planDetail":
       return <PlanDetails plan={dialog.plan} />;
     case "category":
@@ -1852,7 +1852,13 @@ function CardForm({ card, kind }: { card?: Card; kind?: "credit" | "cash" }) {
     </Form>
   );
 }
-function PlanForm({ plan }: { plan?: Plan }) {
+function PlanForm({
+  plan,
+  onCreated,
+}: {
+  plan?: Plan;
+  onCreated?: (plan: Plan) => void;
+}) {
   const { store, model, notify } = useApp();
   const [name, setName] = useState(plan?.name || ""),
     [amount, setAmount] = useState(String(plan?.amount || "")),
@@ -1898,7 +1904,7 @@ function PlanForm({ plan }: { plan?: Plan }) {
       save={() => {
         if (site.invalid)
           throw Error("Enter a public website or clear the website field.");
-        store.savePlan(
+        const saved = store.savePlan(
           {
             ...appearance,
             siteIcon: site.value,
@@ -1916,6 +1922,7 @@ function PlanForm({ plan }: { plan?: Plan }) {
           },
           Boolean(plan),
         );
+        if (!plan) onCreated?.(saved);
         notify("Installment plan saved.");
       }}
     >

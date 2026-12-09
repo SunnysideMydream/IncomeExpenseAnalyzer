@@ -1355,6 +1355,18 @@ td {
 .space-installment-banner p {
   font-size: 12px;
 }
+.installment-filters {
+  margin-bottom: 1.1rem;
+}
+.installment-filters > .react-segmented {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.plan-status-heading {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 1.14rem;
+}
 .plan-board {
   gap: 25px;
 }

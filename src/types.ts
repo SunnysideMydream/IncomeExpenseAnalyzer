@@ -223,7 +223,7 @@ export type DialogState =
     }
   | { kind: "cardPayment"; cardId: string; dueDate: string; accountId?: string }
   | { kind: "statementImport"; target?: StatementTarget }
-  | { kind: "plan"; plan?: Plan }
+  | { kind: "plan"; plan?: Plan; onCreated?: (plan: Plan) => void }
   | { kind: "planDetail"; plan: Plan }
   | { kind: "category"; name?: string }
   | { kind: "subscription"; subscription?: Subscription; date?: string }

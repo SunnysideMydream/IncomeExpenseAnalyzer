@@ -25,7 +25,7 @@ const statusNames = {
 };
 
 export default function Subscriptions() {
-  const { model, open, openCalendar, calm } = useApp();
+  const { model, open, openCalendar, navigate, calm } = useApp();
   const [filter, setFilter] = useState<"all" | SubscriptionStatus | "ended">(
     "all",
   );
@@ -98,12 +98,17 @@ export default function Subscriptions() {
             Review the schedule before you record a charge.
           </p>
         </div>
-        <button
-          className="primary"
-          onClick={() => open({ kind: "subscription" })}
-        >
-          <Plus size={17} /> Add subscription
-        </button>
+        <div className="subscription-toolbar-actions">
+          <button className="secondary" onClick={() => navigate("installments")}>
+            Installment plans <ArrowRight size={15} />
+          </button>
+          <button
+            className="primary"
+            onClick={() => open({ kind: "subscription" })}
+          >
+            <Plus size={17} /> Add subscription
+          </button>
+        </div>
       </div>
       <section
         className="recurring-summary"

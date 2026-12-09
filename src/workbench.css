@@ -2176,6 +2176,12 @@ button.planner-chip:focus-visible {
   border-radius: 1.05rem;
   padding: clamp(0.85rem, 1.8vw, 1.3rem);
 }
+.subscription-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
 .subscription-library > .react-segmented {
   flex-wrap: wrap;
   max-width: 100%;

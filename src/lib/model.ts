@@ -1307,17 +1307,16 @@ export function createLedgerStore(
       paidMonths: input.status === "Completed" ? input.months : paid,
       status: paid === input.months ? "Completed" : input.status,
     };
-    if (
-      value.id.startsWith("base-") &&
-      !state.localPlans.some(({ id }) => id === value.id)
-    )
+    const inLocalPlans = state.localPlans.some(({ id }) => id === value.id);
+    if (value.id.startsWith("base-") && !inLocalPlans)
       commit({ planOverrides: { ...state.planOverrides, [value.id]: value } });
     else
       commit({
-        localPlans: state.localPlans
-          .filter((row) => row.id !== value.id)
-          .concat(value),
+        localPlans: inLocalPlans
+          ? state.localPlans.map((plan) => (plan.id === value.id ? value : plan))
+          : [...state.localPlans, value],
       });
+    return value;
   }
   function deletePlan(id: string) {
     if (!model().plans.some((plan) => plan.id === id))

@@ -994,6 +994,66 @@ async function screenshot(page, name) {
       },
     );
     await run(
+      "Installments group by status and reveal new plans above older plans",
+      async () => {
+        const state = fixture();
+        const sample = state["mw-plans"][0];
+        state["mw-plans"] = [
+          { ...sample, id: "old-paid", name: "Paid fixture", status: "Completed" },
+          { ...sample, id: "older-ongoing", name: "Older ongoing" },
+          { ...sample, id: "older-planned", name: "Older planned", status: "Plan" },
+          { ...sample, id: "recent-ongoing", name: "Recent ongoing" },
+        ];
+        state["mw-workspace"].pinnedPlans = ["old-paid", "older-ongoing"];
+        const { page: p, context } = await setup(state, { reducedMotion: "reduce" });
+        try {
+          const names = () => p.locator(".plan-card h3").allTextContents();
+          const filters = p.getByRole("group", { name: "Installment status filter" });
+          const selectStatus = (name) => filters.getByRole("button", { name, exact: true }).click();
+          const addPlan = async (name, status) => {
+            await p.getByRole("button", { name: "Add plan", exact: true }).click();
+            await p.locator("#name").fill(name);
+            await p.locator("#plan-amount").fill("900");
+            if (status) await choose(p, "Status", status);
+            await save(p);
+          };
+          await nav(p, "subscriptions");
+          await p.getByRole("button", { name: "Installment plans", exact: true }).click();
+          await filters.waitFor();
+          assert.deepEqual(await names(), ["Older ongoing", "Recent ongoing", "Older planned", "Paid fixture"]);
+          const commitment = await p.locator(".space-installment-banner strong").innerText();
+          await selectStatus("Completed");
+          assert.deepEqual(await names(), ["Paid fixture"]);
+          assert.equal(await p.locator(".space-installment-banner strong").innerText(), commitment);
+          await addPlan("Newest ongoing");
+          assert.equal(await filters.getByRole("button", { name: "Ongoing", exact: true }).getAttribute("aria-pressed"), "true");
+          assert.deepEqual(await names(), ["Newest ongoing", "Older ongoing", "Recent ongoing"]);
+          const updatedCommitment = await p.locator(".space-installment-banner strong").innerText();
+          assert.notEqual(updatedCommitment, commitment);
+          await addPlan("Newest planned", "Plan");
+          assert.deepEqual(await names(), ["Newest planned", "Older planned"]);
+          assert.equal(await p.locator(".space-installment-banner strong").innerText(), updatedCommitment);
+          const order = (await stored(p, "mw-plans")).map(({ id }) => id);
+          await p.locator(".plan-card").filter({ hasText: "Older planned" })
+            .getByRole("button", { name: "Edit", exact: true }).click();
+          await p.locator("#name").fill("Edited older plan");
+          await save(p);
+          assert.deepEqual((await stored(p, "mw-plans")).map(({ id }) => id), order);
+          assert.deepEqual(await names(), ["Newest planned", "Edited older plan"]);
+          await p.reload();
+          await filters.waitFor();
+          await selectStatus("Planned");
+          assert.deepEqual(await names(), ["Newest planned", "Edited older plan"]);
+          await p.setViewportSize({ width: 320, height: 700 });
+          await selectStatus("Completed");
+          assert.deepEqual(await names(), ["Paid fixture"]);
+          assert.equal(await filters.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true);
+        } finally {
+          await context.close();
+        }
+      },
+    );
+    await run(
       "Category rename/color/type follows historical purchases without changing amounts",
       async () => {
         await nav(page, "categories");
