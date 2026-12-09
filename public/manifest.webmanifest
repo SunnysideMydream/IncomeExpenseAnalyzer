@@ -5,13 +5,20 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f5f3fb",
-  "theme_color": "#7460dc",
+  "background_color": "#f3f5f0",
+  "theme_color": "#1a5a62",
   "icons": [
     {
-      "src": "./apple-touch-icon.png",
+      "src": "./moneywise-192.png",
       "type": "image/png",
-      "sizes": "180x180"
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./moneywise-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
     }
   ]
 }

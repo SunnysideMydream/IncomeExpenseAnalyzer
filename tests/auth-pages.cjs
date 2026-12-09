@@ -33,6 +33,7 @@ const contentType = {
   ".json": "application/json",
   ".webmanifest": "application/manifest+json",
   ".png": "image/png",
+  ".ico": "image/x-icon",
   ".svg": "image/svg+xml",
   ".woff2": "font/woff2",
 };
@@ -377,10 +378,39 @@ async function main() {
     const installLink = await second.locator('link[rel="manifest"]').getAttribute("href");
     const manifestUrl = new URL(installLink, base);
     const manifest = await (await second.request.get(manifestUrl.href)).json();
+    assert.equal(new URL(manifest.id, manifestUrl).href, base);
     assert.equal(new URL(manifest.start_url, manifestUrl).href, base);
     assert.equal(new URL(manifest.scope, manifestUrl).href, base);
     assert.equal(manifest.display, "standalone");
-    assert.ok((await second.request.get(new URL(manifest.icons[0].src, manifestUrl).href)).ok());
+    const tabIcons = second.locator('link[rel="icon"]');
+    const types = await tabIcons.evaluateAll((links) => links.map((link) => link.type));
+    assert.deepEqual(types, ["image/x-icon", "image/svg+xml"]);
+    for (const link of await tabIcons.all()) {
+      const url = new URL(await link.getAttribute("href"), base);
+      assert.ok(url.href.startsWith(base), "The favicon must resolve inside the project path");
+      const icon = await second.request.get(url.href);
+      assert.ok(icon.ok(), "The favicon file must exist");
+      assert.equal(icon.headers()["content-type"], await link.getAttribute("type"));
+    }
+    const touch = second.locator('link[rel="apple-touch-icon"]');
+    assert.deepEqual(manifest.icons.map((icon) => icon.sizes), ["192x192", "512x512"]);
+    const launchIcons = [
+      { href: new URL(await touch.getAttribute("href"), base).href, size: "180x180" },
+      ...manifest.icons.map((icon) => ({
+        href: new URL(icon.src, manifestUrl).href,
+        size: icon.sizes,
+      })),
+    ];
+    for (const { href, size } of launchIcons) {
+      assert.ok(href.startsWith(base), "The launch icon must resolve inside the project path");
+      const dimensions = await second.evaluate(async (source) => {
+        const image = new Image();
+        image.src = source;
+        await image.decode();
+        return `${image.naturalWidth}x${image.naturalHeight}`;
+      }, href);
+      assert.equal(dimensions, size);
+    }
 
     await addExpense(second, "6.25", "Phone fixture expense");
     await waitSynced(second);
