@@ -13,6 +13,7 @@ import { EMPTY_FILTERS, useApp } from "../context";
 import { AccountSettings } from "../components/AccountSettings";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { NumberField } from "../components/ui/number-field";
+import { GlassSwitchThumb } from "../components/ui/liquid-controls";
 import { saveBackup } from "../lib/files";
 import { Finance } from "../lib/finance";
 import { parseBackup, parseInstallmentRecovery } from "../lib/model";
@@ -352,7 +353,7 @@ function SoundSetting() {
             }
           }}
         >
-          <span aria-hidden="true" />
+          <GlassSwitchThumb trigger=".settings-sound-switch" checked={enabled} />
         </button>
       </div>
       {message && (

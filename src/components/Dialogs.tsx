@@ -77,6 +77,7 @@ import { PlanIcon, RecordIcon } from "./RecordIcon";
 import { SiteIconField, useSiteIcon } from "./SiteIconField";
 import { DatePicker } from "./ui/date-picker";
 import { NumberField } from "./ui/number-field";
+import { GlassSwitchThumb } from "./ui/liquid-controls";
 import { CommandPalette } from "./CommandPalette";
 import { ChargeDate } from "./common";
 import { AccountBook } from "./AccountBook";
@@ -782,7 +783,13 @@ function SubscriptionOption({
           onChange={(event) => onChange(event.target.checked)}
           aria-label={label}
         />
-        <span className="option-switch" aria-hidden="true" />
+        <span className="option-switch" aria-hidden="true">
+          <GlassSwitchThumb
+            className="option-switch-thumb"
+            trigger=".subscription-option-toggle"
+            checked={checked}
+          />
+        </span>
       </label>
       {children && <div className="subscription-option-fields">{children}</div>}
     </div>

@@ -18,6 +18,7 @@ import {
 } from "../lib/appearance";
 import { COVER_PHOTO_TYPES, prepareCoverPhoto } from "../lib/cover-photo";
 import { PlanArtwork } from "./PlanArtwork";
+import { GlassRange } from "./ui/glass-range";
 import { GlyphIcon } from "./RecordIcon";
 import { SiteIconField, type useSiteIcon } from "./SiteIconField";
 import type { Plan } from "../types";
@@ -183,8 +184,7 @@ export function PlanAppearance({
                   {frame.zoom.toFixed(2)}×
                 </output>
               </label>
-              <input
-                type="range"
+              <GlassRange
                 id="plan-cover-zoom"
                 min={1}
                 max={COVER_ZOOM_MAX}

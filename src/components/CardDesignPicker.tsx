@@ -18,6 +18,7 @@ import {
 } from "../lib/card-artwork";
 import { COVER_PHOTO_TYPES, prepareCoverPhoto } from "../lib/cover-photo";
 import type { Card } from "../types";
+import { GlassRange } from "./ui/glass-range";
 import { CardPreview } from "./shadcnspace/WalletCard";
 import { Segmented } from "./ui/segmented";
 import { Select } from "./ui/select";
@@ -258,8 +259,7 @@ export function CardDesignPicker({
               ).map(({ key, label, min, max, step }) => (
                 <label key={key}>
                   <span>{label}</span>
-                  <input
-                    type="range"
+                  <GlassRange
                     min={min}
                     max={max}
                     step={step}

@@ -1,6 +1,7 @@
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { normalizeColor } from "../lib/finance";
 import type { CSSVars } from "../types";
+import { GlassRange } from "./ui/glass-range";
 const presets = [
   "#2C9B72",
   "#7460DC",
@@ -89,8 +90,7 @@ export function ColorPicker({
           {["Red", "Green", "Blue"].map((channel, index) => (
             <label className="card-color-channel" key={channel}>
               <span>{channel}</span>
-              <input
-                type="range"
+              <GlassRange
                 min="0"
                 max="255"
                 value={rgb[index]}

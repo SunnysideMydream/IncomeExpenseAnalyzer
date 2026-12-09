@@ -18,6 +18,7 @@ import { Atmosphere } from "./components/Atmosphere";
 import { ProfileAvatar } from "./components/ProfileAvatar";
 import { ThemeSwitch } from "./components/ThemeSwitch";
 import { DropdownMenu } from "./components/ui/menus";
+import { LiquidActions } from "./components/ui/liquid-controls";
 import { warmPage, WorkspacePages } from "./components/WorkspacePages";
 import {
   Brand,
@@ -200,6 +201,7 @@ export default function App() {
         </div>
       </div>
       <Dialogs />
+      <LiquidActions />
       <Suspense fallback={null}>
         {intro && <WelcomePage onClose={() => setIntro(false)} />}
       </Suspense>

@@ -1,6 +1,7 @@
 import { useRef, type ChangeEvent } from "react";
 import { flushSync } from "react-dom";
 import { useApp } from "../context";
+import { GlassSwitchThumb } from "./ui/liquid-controls";
 
 export function ThemeSwitch() {
   const { state, store, calm, notify } = useApp();
@@ -71,7 +72,11 @@ export function ThemeSwitch() {
         onChange={changeTheme}
       />
       <span className="mode-track" aria-hidden="true">
-        <span className="mode-thumb">
+        <GlassSwitchThumb
+          className="mode-thumb"
+          trigger=".mode-switch"
+          checked={state.theme === "dark"}
+        >
           <svg className="mode-sun" viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="4" />
             <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
@@ -79,7 +84,7 @@ export function ThemeSwitch() {
           <svg className="mode-moon" viewBox="0 0 24 24">
             <path d="M19.5 15.5A8 8 0 0 1 8.5 4.5a8.5 8.5 0 1 0 11 11Z" />
           </svg>
-        </span>
+        </GlassSwitchThumb>
       </span>
     </label>
   );

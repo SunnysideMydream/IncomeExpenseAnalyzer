@@ -5,6 +5,7 @@ import { useApp } from "../context";
 import { spendingPace } from "../lib/charts";
 import { baht2, Finance, monthText } from "../lib/finance";
 import { dateText } from "../lib/recurring";
+import { GlassRange } from "./ui/glass-range";
 
 const compact = new Intl.NumberFormat("en-US", {
   notation: "compact",
@@ -172,8 +173,7 @@ export function SpendingPace({ small }: { small: boolean }) {
       <div className="flow-explore-controls">
         <label className="flow-scrubber">
           <span>Explore days</span>
-          <input
-            type="range"
+          <GlassRange
             min={1}
             max={days.length}
             value={index + 1}

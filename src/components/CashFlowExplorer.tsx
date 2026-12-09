@@ -11,6 +11,7 @@ import { useApp } from "../context";
 import { baht2, monthText, signedMoney } from "../lib/finance";
 import { flowPoints, smoothPath } from "../lib/charts";
 import { Segmented } from "./ui/segmented";
+import { GlassRange } from "./ui/glass-range";
 import { SectionHeading } from "./common";
 import { SpendingPace } from "./SpendingPace";
 
@@ -337,8 +338,7 @@ function CashFlowSeries({
       <div className="flow-explore-controls">
         <label className="flow-scrubber">
           <span>Explore {mode === "daily" ? "days" : "months"}</span>
-          <input
-            type="range"
+          <GlassRange
             min={0}
             max={Math.max(0, points.length - 1)}
             value={at}

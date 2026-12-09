@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { LayoutGroup, motion } from "motion/react";
 import { useApp } from "../../context";
+import { GlassSelection } from "./liquid-controls";
 export function Segmented<T extends string>({
   value,
   onChange,
@@ -20,13 +21,16 @@ export function Segmented<T extends string>({
         className="view-switch ui-segments react-segmented"
         role="group"
         aria-label={label}
+        data-glass-host=""
       >
+        <GlassSelection value={value} />
         {options.map((option) => (
           <button
             type="button"
             key={option.value}
             className={value === option.value ? "active" : ""}
             aria-pressed={value === option.value}
+            data-glass-option=""
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => {
               if (
@@ -45,9 +49,9 @@ export function Segmented<T extends string>({
                         options.length;
                 onChange(options[index].value);
                 (
-                  event.currentTarget.parentElement?.children[
-                    index
-                  ] as HTMLElement
+                  event.currentTarget.parentElement?.querySelectorAll<HTMLElement>(
+                    "[data-glass-option]",
+                  )[index]
                 )?.focus();
               }
             }}
@@ -55,6 +59,7 @@ export function Segmented<T extends string>({
             {value === option.value && (
               <motion.span
                 className="react-segment-marker"
+                data-glass-highlight=""
                 aria-hidden="true"
                 layoutId="selection"
                 transition={

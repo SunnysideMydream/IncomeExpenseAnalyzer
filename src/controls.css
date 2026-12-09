@@ -1202,8 +1202,9 @@ body[data-motion="reduced"] .wallet-card-stage:hover .wallet-reflection {
   background: color-mix(in srgb, var(--muted) 70%, var(--surface));
   transition: background 160ms;
 }
-.option-switch::before {
-  content: "";
+.option-switch > .option-switch-thumb {
+  display: block;
+  flex-shrink: 0;
   width: 1.14rem;
   height: 1.14rem;
   border-radius: 50%;
@@ -1214,7 +1215,7 @@ body[data-motion="reduced"] .wallet-card-stage:hover .wallet-reflection {
 .subscription-option-toggle input:checked + .option-switch {
   background: var(--primary);
 }
-.subscription-option-toggle input:checked + .option-switch::before {
+.subscription-option-toggle input:checked + .option-switch > .option-switch-thumb {
   transform: translateX(1.16rem);
 }
 .subscription-option-toggle input:focus-visible + .option-switch {
@@ -1225,7 +1226,7 @@ body[data-motion="reduced"] .wallet-card-stage:hover .wallet-reflection {
   padding: 0 0.72rem 0.72rem 3.37rem;
 }
 body[data-motion="reduced"] .option-switch,
-body[data-motion="reduced"] .option-switch::before {
+body[data-motion="reduced"] .option-switch > .option-switch-thumb {
   transition: none;
 }
 
