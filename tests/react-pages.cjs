@@ -263,8 +263,14 @@ async function nav(page, view) {
   }
 }
 async function choose(page, label, text) {
-  await page.getByRole("combobox", { name: label, exact: true }).click();
+  const trigger = page.getByRole("combobox", { name: label, exact: true });
+  await trigger.click();
   await page.getByRole("option", { name: text, exact: true }).click();
+  // Wait until the popup restores access to its surrounding controls.
+  await trigger
+    .and(page.locator('[aria-expanded="false"]'))
+    .getByText(text, { exact: true })
+    .waitFor();
 }
 async function close(page) {
   await page.getByRole("button", { name: "Close", exact: true }).click();
